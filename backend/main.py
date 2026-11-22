@@ -291,11 +291,17 @@ AUTO_COOLERS = [
     {"batch_id": "BATCH-COVID-10",   "temps": [-73.2, -72.8, -72.5, -73.0, -72.6, -72.9, -73.1, -72.7, -72.8, -73.0]}
 ]
 
+is_simulation_running = False
+
 async def cloud_telemetry_loop():
-    step = 0
-    total = len(AUTO_COOLERS[0]["temps"])
-    while True:
-        try:
+    global is_simulation_running
+    if is_simulation_running:
+        return
+    is_simulation_running = True
+    try:
+        total = len(AUTO_COOLERS[0]["temps"])
+        # Play exactly 1 delivery journey (10 steps = 30s) then stop at destination
+        for step in range(total):
             conn = get_db_connection()
             if conn:
                 cur = conn.cursor()
@@ -307,14 +313,38 @@ async def cloud_telemetry_loop():
                 conn.commit()
                 cur.close()
                 conn.close()
-            step = (step + 1) % total
-        except Exception as e:
-            print(f"Cloud telemetry stream error: {e}")
-        await asyncio.sleep(3)
+            await asyncio.sleep(3)
+        print("Cloud delivery journey completed (1 cycle). Fleet arrived at destination clinic.")
+    except Exception as e:
+        print(f"Cloud telemetry stream error: {e}")
+    finally:
+        is_simulation_running = False
+
+@app.get("/reset")
+async def reset_demo_fleet():
+    """Resets all batches to SAFE, clears old logs, and launches a fresh 1-cycle delivery journey."""
+    conn = get_db_connection()
+    if not conn:
+        raise HTTPException(status_code=500, detail="Database connection failed")
+    try:
+        cur = conn.cursor()
+        cur.execute("UPDATE vaccine_batches SET status = 'SAFE';")
+        cur.execute("TRUNCATE TABLE temperature_logs RESTART IDENTITY CASCADE;")
+        conn.commit()
+        cur.close()
+        conn.close()
+        # Launch a fresh journey
+        asyncio.create_task(cloud_telemetry_loop())
+        return {"status": "success", "message": "All 10 coolers reset to SAFE! New delivery journey initiated."}
+    except Exception as e:
+        if conn:
+            conn.rollback()
+            conn.close()
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.on_event("startup")
 async def start_background_simulation():
-    # Only starts automated stream if running in Cloud mode (DATABASE_URL present)
+    # Runs 1 delivery cycle on cloud startup
     if os.environ.get("DATABASE_URL"):
         asyncio.create_task(cloud_telemetry_loop())
 

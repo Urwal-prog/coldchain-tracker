@@ -1023,8 +1023,30 @@ async function populateAnalytics() {
     }
 
 /* =========================================================
-   13. SIDEBAR ACTIVE TAB TRACKER & SCROLLSPY
+   14. RESET & REPLAY DEMO JOURNEY
    ========================================================= */
+
+async function resetAndReplayJourney() {
+    const btn = document.getElementById("btnResetJourney");
+    if (btn) btn.textContent = "⏳ Resetting...";
+    try {
+        const response = await fetch(`${API_BASE_URL}/reset`);
+        if (response.ok) {
+            if (btn) {
+                btn.textContent = "✅ Started!";
+                setTimeout(() => { btn.textContent = "🔄 Reset & Replay"; }, 2000);
+            }
+            updateDashboardTemperature();
+            createTemperatureBars();
+            displayShipments();
+            displayInventory();
+            updateDashboardStats();
+        }
+    } catch (e) {
+        if (btn) btn.textContent = "⚠️ Error";
+        setTimeout(() => { if (btn) btn.textContent = "🔄 Reset & Replay"; }, 2000);
+    }
+}
 
 document.querySelectorAll(".sidebar nav a").forEach(link => {
     link.addEventListener("click", function () {
