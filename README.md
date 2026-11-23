@@ -1,46 +1,121 @@
-# Last-Mile Cold-Chain Tracker 🌡️
+# ❄️ Last-Mile Cold-Chain Telemetry & Patient Safety Assurance System
 
-This is a college minor project focused on Database Management Systems (DBMS) and Data Integrity. It tracks the temperature of medical shipments (like vaccines) and automatically locks them out if the temperature exceeds safe limits.
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Neon](https://img.shields.io/badge/Database-Neon%20Serverless-00E599.svg)](https://neon.tech)
+[![Render](https://img.shields.io/badge/Deployed%20on-Render-46E3B7.svg)](https://render.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 📂 Project Structure
-*   **`/database`**: Contains `schema.sql` (The PostgreSQL database tables and the automatic Trigger).
-*   **`/backend`**: Contains `main.py` (The FastAPI Python server) and `database.py`.
-*   **`/frontend`**: Contains `index.html` (The Nurse Verification web app).
-*   **`/simulator`**: Contains `simulator.py` (The script that acts as the IoT temperature sensor).
+An enterprise-grade, cloud-deployed IoT telemetry and vaccine safety assurance platform. Built to monitor, enforce, and audit the cold chain across last-mile delivery vehicles in real time.
+
+---
+
+## 🌐 Live Cloud Deployments
+
+* 🖥️ **Live Operations Dashboard:** [https://coldchain-tracker-1.onrender.com](https://coldchain-tracker-1.onrender.com)
+* ⚙️ **Cloud API Service:** [https://coldchain-tracker-3k66.onrender.com](https://coldchain-tracker-3k66.onrender.com)
+* 📖 **Interactive Swagger API Docs:** [https://coldchain-tracker-3k66.onrender.com/docs](https://coldchain-tracker-3k66.onrender.com/docs)
 
 ---
 
-## 🚀 How to Run the Project (Step-by-Step)
+## 🎯 The Problem
 
-If you have just turned on your computer, here is exactly how to start your project.
-
-### Step 1: Start the Backend Server (The API)
-The backend needs to be running so the frontend and simulator can talk to the database.
-1. Open **Command Prompt** (cmd).
-2. Type the following command and press Enter:
-   ```cmd
-   cd C:\Users\DELL\ColdChainProject\backend
-   ```
-3. Then type this command and press Enter:
-   ```cmd
-   uvicorn main:app --reload
-   ```
-4. *Leave this black window open in the background!*
-
-### Step 2: Open the Nurse Verification App (Frontend)
-1. Open your File Explorer.
-2. Go to `C:\Users\DELL\ColdChainProject\frontend\`
-3. **Double-click** on `index.html`. It will open in your web browser. 
-
-### Step 3: Run a Live Simulation (The IoT Truck)
-When you are ready to show your evaluators how the medicine gets spoiled during a delivery:
-1. Open a **NEW** Command Prompt window.
-2. Type the following command and press Enter:
-   ```cmd
-   python C:\Users\DELL\ColdChainProject\simulator\simulator.py
-   ```
-3. Watch the terminal print the temperatures. On the 6th reading, it will simulate a failure.
-4. Go back to your Nurse App (`index.html`) in the browser, type `BATCH-POLIO-001`, and click Verify to see it instantly update to SPOILED!
+According to the **World Health Organization (WHO)**, up to **50% of temperature-sensitive vaccines and biologics are discarded globally** during last-mile transit due to thermal breaches:
+* **Heat Excursions (> +8.0°C):** Active antigens degrade, destroying vaccine potency (e.g., Oral Polio, Rotavirus).
+* **Freeze Excursions (< +2.0°C):** Adsorbed aluminum adjuvants form irreversible aggregates, ruining vaccine efficacy and causing adverse reactions (e.g., Hepatitis B, Tetanus Toxoid).
+* **The "Invisible Breach" Dilemma:** Frontline clinicians receive vials that appear physically intact. Without real-time, tamper-proof telemetric audit logs, spoiled vaccines risk being administered to patients.
 
 ---
-*Note: PostgreSQL runs automatically in the background on Windows, so you do not need to manually start it every time.*
+
+## 💡 The Solution
+
+This system provides continuous telemetric monitoring, database-level constraint enforcement, and point-of-care clinical verification:
+
+1. **Multi-Cooler IoT Telemetry:** Tracks 10 distinct biological profiles simultaneously—from standard refrigerated biologics (+2° to +8°C) to frozen vaccines (-20°C) and ultra-cold mRNA (-80° to -60°C).
+2. **Immutable PostgreSQL Safety Triggers:** Enforces two-sided temperature safety at the **database layer** via PL/pgSQL triggers (`check_temperature_safety()`), immutably locking out compromised batches into `SPOILED` state upon any breach.
+3. **Operations Command Center:** A lightweight, responsive dashboard with dynamic Y-axis charting (adaptive cryogenic sub-zero scaling), atomic millisecond DOM repaints, and active fleet tracking.
+4. **Point-of-Care Nurse Verification Scanner:** Allows healthcare workers at rural clinics to scan/enter a batch ID before injection, giving an instant, unambiguous clearance (**"SAFE TO ADMINISTER"**) or quarantine lockout (**"QUARANTINED - DO NOT USE"**).
+
+---
+
+## 🏗️ Architecture Overview
+
+```
+[ 10x Edge IoT Thermal Probes ] 
+              │
+              ▼ (Every 3s via REST JSON)
+[ FastAPI Cloud Ingestion Engine (Render) ]
+              │
+              ▼ (Atomic Transaction Commits)
+[ Neon Serverless PostgreSQL Database ]
+       ├── medicine_catalogue (Dynamic safe range rules)
+       ├── vaccine_batches (SAFE / SPOILED status)
+       ├── temperature_logs (Immutable audit trail)
+       └── TRIGGER trg_check_temperature (Two-sided heat/freeze enforcement)
+              │
+              ├──────────────────────────────┐
+              ▼                              ▼
+[ Operations Dashboard ]      [ Frontline Nurse Scanner ]
+(Real-time telemetry chart)   (Pre-injection safety audit)
+```
+
+---
+
+## 🧪 Tracked Vaccine Catalogue
+
+| Batch ID | Medicine Name | Safe Storage Range | Test Profile |
+| :--- | :--- | :--- | :--- |
+| `BATCH-RABIES-01` | Anti-Rabies Vaccine (ARV) | `+2.0°C to +8.0°C` | Optimal In-Transit (4.5°C) |
+| `BATCH-POLIO-02` | Oral Polio Vaccine (bOPV) | `+2.0°C to +8.0°C` | **Heat Excursion Breach (12.5°C)** |
+| `BATCH-HEPB-03` | Hepatitis B (Birth Dose) | `+2.0°C to +8.0°C` | **Freeze Excursion Breach (-1.5°C)** |
+| `BATCH-INSULIN-04`| Human Regular Insulin | `+2.0°C to +8.0°C` | Safe Baseline (5.0°C) |
+| `BATCH-TETANUS-05`| Tetanus Toxoid (Td) | `+2.0°C to +8.0°C` | Safe Baseline (4.2°C) |
+| `BATCH-BCG-06` | BCG (Tuberculosis) | `+2.0°C to +8.0°C` | Safe Baseline (4.1°C) |
+| `BATCH-MR-07` | Measles-Rubella (MR) | `+2.0°C to +8.0°C` | Safe Baseline (4.6°C) |
+| `BATCH-ROTA-08` | Rotavirus Oral Vaccine | `+2.0°C to +8.0°C` | Safe Baseline (5.1°C) |
+| `BATCH-VARICELLA-09`| Varicella (Frozen Vaccine) | `-25.0°C to -15.0°C` | Deep Freeze Range (-20.1°C) |
+| `BATCH-COVID-10` | Comirnaty mRNA Vaccine | `-80.0°C to -60.0°C` | **Ultra-Cold Cryogenic (-73.0°C)** |
+
+---
+
+## 🛠️ Tech Stack
+
+* **Backend:** Python 3.13, FastAPI, Uvicorn, Pydantic, Psycopg2
+* **Database:** PostgreSQL 16 (Neon Serverless), PL/pgSQL Triggers
+* **Frontend:** Vanilla HTML5, CSS3 (Modern Flex/Grid, Mobile Responsive), ES6+ JavaScript
+* **Cloud Infrastructure:** Render (Web Service + Static Site CDN), Neon.tech (Managed Cloud Postgres)
+
+---
+
+## 🚀 Running the Project Locally
+
+### Prerequisites
+* Python 3.10+
+* PostgreSQL installed locally (or connect to a remote database URL)
+
+### 1-Click Launch (Windows)
+1. Double-click **`1_Start_Project.bat`** — Starts the local FastAPI server and opens the dashboard in your default browser.
+2. Double-click **`2_Run_Simulator.bat`** — Starts the real-time IoT multi-cooler telemetry feed.
+3. Double-click **`3_Reset_Demo.bat`** — Resets all coolers back to `SAFE` state anytime you want to re-run your presentation.
+
+### Manual Setup
+```bash
+# 1. Clone repository
+git clone https://github.com/Urwal-prog/coldchain-tracker.git
+cd coldchain-tracker
+
+# 2. Install backend dependencies
+cd backend
+pip install -r requirements.txt
+
+# 3. Start API server
+uvicorn main:app --reload
+
+# 4. Open frontend
+# Open frontend/index.html in any modern web browser
+```
+
+---
+
+## 📄 License
+This project is open-source and available under the [MIT License](LICENSE).
