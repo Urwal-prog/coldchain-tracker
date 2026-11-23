@@ -12,7 +12,7 @@ An enterprise-grade, cloud-deployed IoT telemetry and vaccine safety assurance p
 
 ## 🌐 Live Cloud Deployments
 
-* 🖥️ **Live Operations Dashboard:** [https://coldchain-tracker-1.onrender.com](https://coldchain-tracker-1.onrender.com)
+* 🖥️ **Live Operations Dashboard:** [https://coldchain-tracker-1-4kr4.onrender.com/](https://coldchain-tracker-1-4kr4.onrender.com/)
 * ⚙️ **Cloud API Service:** [https://coldchain-tracker-3k66.onrender.com](https://coldchain-tracker-3k66.onrender.com)
 * 📖 **Interactive Swagger API Docs:** [https://coldchain-tracker-3k66.onrender.com/docs](https://coldchain-tracker-3k66.onrender.com/docs)
 
