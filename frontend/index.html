@@ -7,11 +7,57 @@
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+        <!-- jsPDF for Client-side Safety Report Generation -->
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
         <link rel="stylesheet" href="style.css">
     </head>
     <body>
 
-    <div class="dashboard">
+    <!-- CLINICAL SECURITY AUTHENTICATION GATE (RBAC) -->
+    <div id="authOverlay" class="auth-overlay">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="auth-icon-badge">🔐</div>
+                <h2>Verify Your Identity</h2>
+                <p>Authorized Medical Staff Only</p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label for="authUsername">User Name</label>
+                        <input type="text" id="authUsername" placeholder="Enter User Name" autocomplete="username" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="authPassword">Password</label>
+                <div class="password-wrapper">
+                    <input type="password" id="authPassword" placeholder="Enter password" autocomplete="current-password" required>
+                        <button type="button" class="btn-toggle-pass" onclick="togglePasswordVisibility()">Show</button>
+                </div>
+            </div>
+                
+                <div id="authError" class="auth-error" style="display:none;">
+                    ⚠️ Wrong username or password.
+                </div>
+
+                <button type="submit" class="btn-auth-submit">Login & Enter Dashboard</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- VISUAL THERMAL EXCURSION TOAST ALERT -->
+    <div id="emergencyToast" class="emergency-toast" style="display:none;">
+        <div class="toast-icon">🚨</div>
+        <div class="toast-body">
+            <strong id="toastTitle">TEMPERATURE ALERT</strong>
+            <p id="toastMessage">Cooler 2 temperature went outside the safe range!</p>
+        </div>
+        <div class="toast-actions">
+            <button onclick="dismissEmergencyToast()" class="btn-dismiss">✕</button>
+        </div>
+    </div>
+
+    <div class="dashboard" id="mainDashboard" style="display: none !important;">
 
         <!-- =========================================
              SIDEBAR NAVIGATION
@@ -20,12 +66,32 @@
             <h2 class="sidebar-title">Last Mile Cold Chain Tracker</h2>
             <nav>
                 <ul>
-                    <li class="active"><a href="index.html">Operations Dashboard</a></li>
-                    <li><a href="#monitoring-dashboard">Live Telemetry</a></li>
-                    <li><a href="#fleet-section">Fleet & Inventory</a></li>
-                    <li><a href="#nurse-scanner">Nurse Scanner</a></li>
+                    <li class="active"><a href="#hero">Operations Dashboard</a></li>
+                    <li><a href="#monitoring-dashboard">Live Temperatures</a></li>
+                    <li><a href="#fleet-section">All Coolers & Stock</a></li>
                 </ul>
             </nav>
+
+            <!-- ACTIVE USER PROFILE & LOCK -->
+            <div class="sidebar-user-card" id="sidebarUserCard">
+                <div class="user-profile-header">
+                    <div class="user-avatar" id="userAvatar">LO</div>
+                    <div class="user-info">
+                        <strong id="activeUserName">Logistics Officer</strong>
+                        <div class="user-role-status">
+                            <span class="online-indicator-dot"></span>
+                            <span id="activeUserBadge">Logistics Lead</span>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="handleLogout()" class="btn-logout" title="Lock System & Sign Out">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    Log Out
+                </button>
+            </div>
         </aside>
 
         <!-- =========================================
@@ -38,14 +104,14 @@
                 <div class="hero-content">
                     <h1>Keeping Every<br><span>Degree on Track.</span></h1>
                     <p class="hero-subtitle">
-                        Intelligent last-mile monitoring for temperature-sensitive medical products.
+                        Simple delivery monitoring for temperature-sensitive medical products.
                     </p>
                     <p class="hero-description">
-                        Monitor temperature in real time, detect abnormal conditions, and protect vaccines throughout their last-mile journey.
+                        Track temperature in real time, catch unsafe conditions early, and protect vaccines throughout their delivery journey.
                     </p>
                     <div class="hero-actions">
                         <a href="#monitoring-dashboard" class="hero-button">
-                            Explore Telemetry <span>↓</span>
+                            View Live Temperatures <span>↓</span>
                         </a>
                         <div class="hero-status">
                             <span class="status-dot"></span>
@@ -100,20 +166,22 @@
             <section class="dashboard-section" id="monitoring-dashboard">
                 <header class="topbar">
                     <div>
-                        <h1>Operations Command Center</h1>
-                        <p>Real-time telemetric monitoring across 10 active vaccine shipments</p>
+                        <h1>Vaccine Monitoring Dashboard</h1>
+                        <p>Live temperature tracking for all 10 active vaccine boxes</p>
                     </div>
-                    <p class="system-status">
-                        <span class="status-dot"></span>
-                        System Online
-                    </p>
+                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <p class="system-status">
+                            <span class="status-dot"></span>
+                            System Online
+                        </p>
+                    </div>
                 </header>
 
                 <!-- CURRENT TEMPERATURE CARD -->
                 <section class="temperature-card">
                     <div class="temperature-main">
                         <div class="temperature-left">
-                            <p class="temperature-label">CURRENT TELEMETRY</p>
+                            <p class="temperature-label">CURRENT TEMPERATURE</p>
                             <div class="temperature-value">
                                 <span id="currentTemperature">4.5</span>°C
                             </div>
@@ -153,7 +221,7 @@
                         <p id="activeShipments">10</p>
                     </div>
                     <div class="stat-card">
-                        <h3>Critical Excursions</h3>
+                        <h3>Spoiled Batches</h3>
                         <p id="activeAlerts">0</p>
                     </div>
                 </section>
@@ -165,11 +233,11 @@
                     <section class="card temperature-history">
                         <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
                             <div>
-                                <h2>Live Telemetry Stream</h2>
-                                <p>Real-time sensor feed per cooler (WHO 30DTR Standard)</p>
+                                <h2>Live Temperature Graph</h2>
+                                <p>Live readings for the selected medicine box</p>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width: 100%;">
-                                <!-- 10-COOLER FLEET SELECTOR -->
+                                <!-- 10-COOLER SELECTOR -->
                                 <select id="coolerSelector" onchange="switchCooler(this.value)" style="max-width: 250px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:11px; font-weight:700; color:#0f2742; background:#f8fafc; cursor:pointer;">
                                     <option value="BATCH-RABIES-01">📦 Cooler 1: Anti-Rabies (2°–8°C)</option>
                                     <option value="BATCH-POLIO-02">📦 Cooler 2: Oral Polio (Heat Spike)</option>
@@ -193,8 +261,8 @@
                     <section class="card ai-monitoring" style="align-self: start;">
                         <div class="card-header">
                             <div>
-                                <h2>Anomaly Detection</h2>
-                                <p>Automated database integrity check</p>
+                                <h2>Automatic Safety Check</h2>
+                                <p>Checks if temperatures stay safe</p>
                             </div>
                             <span id="aiStatus" class="badge safe">STABLE</span>
                         </div>
@@ -207,11 +275,11 @@
                         </div>
                         <div class="ai-metrics">
                             <div>
-                                <span>Stability</span>
+                                <span>Condition</span>
                                 <strong id="aiStability">Stable</strong>
                             </div>
                             <div>
-                                <span>Compliance</span>
+                                <span>Safety Score</span>
                                 <strong id="aiCompliance" style="color:#16a34a;">100%</strong>
                             </div>
                         </div>
@@ -220,12 +288,18 @@
 
                 <!-- CURRENT SHIPMENT DETAIL CARD -->
                 <section class="card current-shipment">
-                    <div class="card-header">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
                         <div>
                             <h2>Selected Cooler Details</h2>
-                            <p>Batch manifest and clinical parameters</p>
+                            <p>Medicine box & delivery details</p>
                         </div>
-                        <span class="badge safe">IN TRANSIT</span>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <!-- OPTION B: SAFETY REPORT PDF DOWNLOAD -->
+                            <button id="btnDownloadPDF" onclick="downloadAuditPDF()" title="Download Official Safety Report" style="background:#0f2742; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                                📄 Download Safety Report (PDF)
+                            </button>
+                            <span class="badge safe">ON THE ROAD</span>
+                        </div>
                     </div>
                     <div class="shipment-details">
                         <div class="info-item">
@@ -238,13 +312,13 @@
                             <span>Doses</span><strong>150 vials</strong>
                         </div>
                         <div class="info-item">
-                            <span>Origin</span><strong id="shipPageOrigin">City General Hospital</strong>
+                            <span>Sent From</span><strong id="shipPageOrigin">City General Hospital</strong>
                         </div>
                         <div class="info-item">
-                            <span>Destination</span><strong id="shipPageDest">Rural Health Clinic</strong>
+                            <span>Sending To</span><strong id="shipPageDest">Rural Health Clinic</strong>
                         </div>
                         <div class="info-item">
-                            <span>Safe Profile</span><strong id="shipPageRange">2°C – 8°C</strong>
+                            <span>Safe Range</span><strong id="shipPageRange">2°C – 8°C</strong>
                         </div>
                         <div class="info-item">
                             <span>Live Temp</span><strong id="shipmentCurrentTemperature">4.5°C</strong>
@@ -255,12 +329,12 @@
                     </div>
                 </section>
 
-                <!-- LIVE FLEET & INVENTORY TABLE -->
+                <!-- ALL MEDICINE BOXES & STOCK TABLE -->
                 <section class="card" id="fleet-section" style="margin-top: 24px;">
                     <div class="card-header">
                         <div>
-                            <h2>Live Fleet & Medical Inventory</h2>
-                            <p>Real-time telemetry and compliance status across all 10 monitored coolers</p>
+                            <h2>All Medicine Boxes & Stock</h2>
+                            <p>Live temperature and safety status of all 10 boxes</p>
                         </div>
                         <span class="badge safe">10 ACTIVE COOLERS</span>
                     </div>
@@ -286,32 +360,13 @@
                 <section class="card recent-alerts" id="recent-alerts" style="margin-top: 24px;">
                     <div class="card-header">
                         <div>
-                            <h2>Excursion Alerts Feed</h2>
-                            <p>Database triggers flagged for temperature breaches</p>
+                            <h2>Temperature Danger Alerts</h2>
+                            <p>Batches automatically locked as spoiled</p>
                         </div>
                     </div>
                     <div id="recentAlerts">
-                        <p style="color:#64748b; font-size:13px;">No critical excursions detected. All coolers compliant.</p>
+                        <p style="color:#64748b; font-size:13px;">All medicine boxes are safe.</p>
                     </div>
-                </section>
-
-                <!-- FRONTLINE NURSE VERIFICATION SCANNER -->
-                <section class="card" id="nurse-scanner" style="margin-top: 24px; background: linear-gradient(135deg, #f8fafc, #edf2f7); border-left: 4px
-                solid #00897B;">
-                    <div class="card-header">
-                        <div>
-                            <h2>Frontline Nurse Verification Scanner</h2>
-                            <p>Scan barcode or enter Batch ID to verify cold-chain safety before patient injection</p>
-                        </div>
-                        <span class="badge" style="background:#00897B; color:white;">PATIENT SAFETY CHECK</span>
-                    </div>
-                    <div style="display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap;">
-                        <input type="text" id="nurseBatchInput" placeholder="Enter Batch ID (e.g. BATCH-POLIO-02)" style="flex: 1; min-width: 240px;
-                        padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-weight: 600; font-size: 13px;">
-                        <button onclick="verifyNurseBatch()" style="padding: 10px 22px; background: #00897B; color: white; border: none; border-radius:
-                        8px; font-weight: 700; cursor: pointer; font-size: 13px;">Verify Batch Safety</button>
-                    </div>
-                    <div id="nurseResultCard" style="display: none; margin-top: 16px; padding: 16px; border-radius: 8px;"></div>
                 </section>
 
             </section>

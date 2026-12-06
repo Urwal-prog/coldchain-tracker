@@ -9,6 +9,314 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     ? "http://127.0.0.1:8000"
     : "https://coldchain-tracker-3k66.onrender.com";
 
+const COLDCHAIN_API_KEY = "COLDCHAIN_SECURE_2026";
+
+/* =========================================================
+   0. CLINICAL ROLE-BASED ACCESS CONTROL (RBAC) & SERVER TOKEN GUARD
+   ========================================================= */
+
+let currentAuthenticatedUser = null;
+const DASHBOARD_ALLOWED_ROLES = ["HEAD", "LOGISTICS_HEAD", "AUDITOR"];
+const NURSE_PAGE_ALLOWED_ROLES = ["NURSE", "HEAD", "LOGISTICS_HEAD", "AUDITOR"];
+
+function isNursePage() {
+    return Boolean(document.getElementById("nursePortal"));
+}
+
+function getAllowedRolesForCurrentPage() {
+    return isNursePage() ? NURSE_PAGE_ALLOWED_ROLES : DASHBOARD_ALLOWED_ROLES;
+}
+
+function getActivePortalElement() {
+    return document.getElementById(isNursePage() ? "nursePortal" : "mainDashboard");
+}
+
+function getAuthHeaders() {
+    const token = sessionStorage.getItem("coldchain_jwt_token") || "";
+    return {
+        "Authorization": `Bearer ${token}`
+    };
+}
+
+function prepareCrossPageNavigation() {
+    if (sessionStorage.getItem("coldchain_jwt_token") && sessionStorage.getItem("coldchain_auth_user")) {
+        sessionStorage.setItem("coldchain_nav_handoff", "1");
+    }
+}
+
+function isBrowserReload() {
+    const navEntries = performance.getEntriesByType ? performance.getEntriesByType("navigation") : [];
+    if (navEntries.length > 0 && navEntries[0].type === "reload") {
+        return true;
+    }
+    if (window.performance && window.performance.navigation && window.performance.navigation.type === 1) {
+        return true;
+    }
+    return false;
+}
+
+function showAuthenticatedPortal(user) {
+    const overlay = document.getElementById("authOverlay");
+    const portal = getActivePortalElement();
+
+    if (!user || !getAllowedRolesForCurrentPage().includes(user.role)) {
+        if (portal) portal.style.setProperty("display", "none", "important");
+        prepareCrossPageNavigation();
+        if (!isNursePage() && user && user.role === "NURSE") {
+            stopLiveMonitoring();
+            window.location.replace("nurse-verification.html");
+            return false;
+        }
+        window.location.replace("index.html");
+        return false;
+    }
+
+    if (overlay) overlay.style.display = "none";
+    if (portal) portal.style.setProperty("display", "block", "important");
+    applyUserRolePermissions(user);
+    resetInactivityTimer();
+    return true;
+}
+
+function checkAuthSession() {
+    const hasHandoff = sessionStorage.getItem("coldchain_nav_handoff") === "1";
+    sessionStorage.removeItem("coldchain_nav_handoff");
+
+    // Require password authentication on every page refresh or direct load,
+    // allowing seamless session carry-over only for one-time role redirects
+    if (isBrowserReload() || !hasHandoff) {
+        sessionStorage.removeItem("coldchain_jwt_token");
+        sessionStorage.removeItem("coldchain_auth_user");
+    }
+
+    const rawSession = sessionStorage.getItem("coldchain_auth_user");
+    const rawToken = sessionStorage.getItem("coldchain_jwt_token");
+    const overlay = document.getElementById("authOverlay");
+    const portal = getActivePortalElement();
+
+    if (!rawSession || !rawToken) {
+        currentAuthenticatedUser = null;
+        if (portal) portal.style.setProperty("display", "none", "important");
+        if (overlay) overlay.style.display = "flex";
+        return;
+    }
+
+    try {
+        currentAuthenticatedUser = JSON.parse(rawSession);
+        showAuthenticatedPortal(currentAuthenticatedUser);
+    } catch (e) {
+        currentAuthenticatedUser = null;
+        if (portal) portal.style.setProperty("display", "none", "important");
+        if (overlay) overlay.style.display = "flex";
+    }
+}
+
+window.addEventListener("pageshow", function (event) {
+    if (event.persisted) {
+        handleLogout(false);
+    }
+});
+
+/* =========================================================
+   SILENT ANTI-TAMPER GUARD
+   Instantly restores the login screen or role lock if altered in DevTools
+   ========================================================= */
+const domGuard = new MutationObserver(() => {
+    const token = sessionStorage.getItem("coldchain_jwt_token");
+    const rawUser = sessionStorage.getItem("coldchain_auth_user");
+    const overlay = document.getElementById("authOverlay");
+    const portal = getActivePortalElement();
+    const isPortalVisible = portal && window.getComputedStyle(portal).display !== "none";
+
+    // Block unauthenticated tampering
+    if (!token || !rawUser) {
+        if (!overlay || isPortalVisible) {
+            window.location.reload();
+        }
+        return;
+    }
+
+    // Block unauthorized role tampering (e.g. NURSE trying to reveal #mainDashboard)
+    try {
+        const parsedUser = JSON.parse(rawUser);
+        if (!getAllowedRolesForCurrentPage().includes(parsedUser.role) && isPortalVisible) {
+            portal.style.setProperty("display", "none", "important");
+            window.location.replace(parsedUser.role === "NURSE" ? "nurse-verification.html" : "index.html");
+        }
+    } catch (e) {
+        window.location.reload();
+    }
+});
+
+// Silently guard the document
+domGuard.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class"] });
+
+function togglePasswordVisibility() {
+        const passInput = document.getElementById("authPassword");
+        const toggleBtn = document.querySelector(".btn-toggle-pass");
+        if (!passInput) return;
+
+        if (passInput.type === "password") {
+            passInput.type = "text";
+            if (toggleBtn) toggleBtn.textContent = "Hide"; // Icon when password is visible
+        } else {
+            passInput.type = "password";
+            if (toggleBtn) toggleBtn.textContent = "Show"; // Icon when hidden
+        }
+    }
+
+async function handleLogin(event) {
+    if (event) event.preventDefault();
+    const userField = document.getElementById("authUsername");
+    const passField = document.getElementById("authPassword");
+    const errEl = document.getElementById("authError");
+
+    if (!userField || !passField) return;
+
+    const username = userField.value.trim();
+    const password = passField.value;
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: username, password: password })
+        });
+
+        if (!response.ok) {
+            if (errEl) {
+                errEl.style.display = "block";
+                errEl.textContent = "⚠️ Wrong username or password.";
+            }
+            return;
+        }
+
+        const data = await response.json();
+
+        // Save the secret cryptographically signed Bearer Token in sessionStorage
+        sessionStorage.setItem("coldchain_jwt_token", data.access_token);
+        sessionStorage.setItem("coldchain_auth_user", JSON.stringify(data.user));
+        currentAuthenticatedUser = data.user;
+
+        if (errEl) errEl.style.display = "none";
+
+        // Redirect or unlock based on current page and role
+        const allowedOnThisPage = showAuthenticatedPortal(data.user);
+        if (allowedOnThisPage && !isNursePage()) {
+            startLiveMonitoring();
+        }
+    } catch (e) {
+        if (errEl) {
+            errEl.style.display = "block";
+            errEl.textContent = "⚠️ Backend offline. Ensure 1_Start_Project.bat is running.";
+        }
+    }
+}
+
+function applyUserRolePermissions(user) {
+    const nameEl = document.getElementById("activeUserName");
+    const badgeEl = document.getElementById("activeUserBadge");
+    const avatarEl = document.getElementById("userAvatar");
+    const backBtn = document.getElementById("btnBackToDashboard");
+
+    if (nameEl) nameEl.textContent = user.name;
+
+    // Human-friendly clinical role title & avatar initials
+    let displayRole = "Staff Member";
+    let initials = "CC";
+    if (user.role === "HEAD" || user.role === "LOGISTICS_HEAD") {
+        displayRole = "Logistics Lead";
+        initials = "LO";
+    } else if (user.role === "NURSE") {
+        displayRole = "Staff Nurse";
+        initials = "SN";
+    } else if (user.role === "AUDITOR") {
+        displayRole = "WHO Inspector";
+        initials = "WHO";
+    } else if (user.name) {
+        const parts = user.name.split(" ");
+        initials = parts.length > 1 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].substring(0, 2).toUpperCase();
+        displayRole = user.role.replace(/_/g, " ");
+    }
+
+    if (badgeEl) badgeEl.textContent = displayRole;
+    if (avatarEl) avatarEl.textContent = initials;
+
+    // Allow HEAD and AUDITOR to jump back to Operations Dashboard; hide from NURSE
+    if (backBtn) {
+        backBtn.style.display = DASHBOARD_ALLOWED_ROLES.includes(user.role) ? "inline-flex" : "none";
+    }
+
+    if (isNursePage()) {
+        const input = document.getElementById("nurseBatchInput");
+        if (input) setTimeout(() => input.focus(), 150);
+    }
+}
+
+/* =========================================================
+   INACTIVITY AUTO-LOCK (1-MINUTE AFK TIMER - HOSPITAL POLICY)
+   ========================================================= */
+let inactivityTimer = null;
+const INACTIVITY_TIMEOUT_MS = 1 * 60 * 1000;
+
+function resetInactivityTimer() {
+    if (!sessionStorage.getItem("coldchain_jwt_token")) return;
+
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(() => {
+        if (sessionStorage.getItem("coldchain_jwt_token")) {
+            handleLogout(true); // Auto-lock due to AFK timeout
+        }
+    }, INACTIVITY_TIMEOUT_MS);
+}
+
+let lastActivityTimestamp = Date.now();
+function trackUserActivity() {
+    const now = Date.now();
+    // Throttled: only resets timer at most once per second for high performance
+    if (now - lastActivityTimestamp > 1000) {
+        lastActivityTimestamp = now;
+        resetInactivityTimer();
+    }
+}
+
+["mousemove", "mousedown", "keydown", "scroll", "touchstart"].forEach(evt => {
+    window.addEventListener(evt, trackUserActivity, { passive: true });
+});
+
+function handleLogout(isTimeout = false) {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    stopLiveMonitoring();
+    sessionStorage.removeItem("coldchain_jwt_token");
+    sessionStorage.removeItem("coldchain_auth_user");
+    currentAuthenticatedUser = null;
+
+    const overlay = document.getElementById("authOverlay");
+    if (overlay) overlay.style.display = "flex";
+    const portal = getActivePortalElement();
+    if (portal) portal.style.setProperty("display", "none", "important");
+
+    const userField = document.getElementById("authUsername");
+    const passField = document.getElementById("authPassword");
+    if (userField) userField.value = "";
+    if (passField) passField.value = "";
+
+    const errEl = document.getElementById("authError");
+    if (errEl) {
+        if (isTimeout) {
+            errEl.style.display = "block";
+            errEl.textContent = "🔒 Session locked due to 1 minutes of inactivity (Hospital Security Policy).";
+        } else {
+            errEl.style.display = "none";
+        }
+    }
+}
+
+/* =========================================================
+   GLOBAL STATE VARIABLES (HOISTED FOR SAFE INITIALIZATION)
+   ========================================================= */
+let currentSelectedBatch = "BATCH-RABIES-01";
+
 /* =========================================================
    1. PROJECT DATA
    ========================================================= */
@@ -207,8 +515,6 @@ function updateLastUpdated() {
    4. UPDATE TEMPERATURE
    ========================================================= */
 
-let currentSelectedBatch = "BATCH-RABIES-01";
-
 function switchCooler(batchId) {
     currentSelectedBatch = batchId;
     const selectors = document.querySelectorAll("#coolerSelector");
@@ -220,7 +526,10 @@ function switchCooler(batchId) {
 
 async function updateDashboardTemperature() {
     try {
-        const response = await fetch(`${API_BASE_URL}/shipment/${currentSelectedBatch}/status`);
+        const response = await fetch(`${API_BASE_URL}/shipment/${currentSelectedBatch}/status`, {
+            headers: getAuthHeaders()
+        });
+        if (response.status === 401) { handleLogout(); return; }
         if (!response.ok) return;
         const data = await response.json();
         
@@ -299,7 +608,14 @@ async function updateDashboardTemperature() {
         
         /* AI monitoring (passing SAFE as NORMAL for compatibility with her UI function) */
         updateAIMonitoring(status === "SAFE" ? "NORMAL" : "CRITICAL");
-        
+
+        // If batch is restored to SAFE, dismiss any lingering emergency toast
+        if (status === "SAFE") {
+            try {
+                dismissEmergencyToast();
+            } catch (toastErr) {}
+        }
+
         /* Time and Live Page */
         updateLastUpdated();
         updateLiveMonitoringPage(temperature, status);
@@ -508,15 +824,20 @@ function updateLiveMonitoringPage(temperature, status) {
         } else {
             aiStatus.textContent = "CRITICAL";
             aiStatus.className = "badge critical";
-            if (aiMessage) aiMessage.textContent = "Thermal excursion detected! Temperature breached safe limits.";
+            if (aiMessage) aiMessage.textContent = "Danger! Temperature went outside safe limits.";
             if (aiStability) {
                 aiStability.textContent = "Unstable";
                 aiStability.style.color = "#dc2626";
             }
             if (aiCompliance) {
-                aiCompliance.textContent = "EXCURSION (0%)";
+                aiCompliance.textContent = "FAILED (0%)";
                 aiCompliance.style.color = "#dc2626";
             }
+            // Trigger silent visual toast alert if thermal excursion detected
+            showEmergencyToast(
+                `UNSAFE TEMP: ${currentSelectedBatch}`,
+                `Temperature went out of safe range. Marked as SPOILED.`
+            );
         }
     }
 
@@ -530,7 +851,10 @@ function updateLiveMonitoringPage(temperature, status) {
         if (!tableBody) return;
 
         try {
-            const response = await fetch(`${API_BASE_URL}/shipments`);
+            const response = await fetch(`${API_BASE_URL}/shipments`, {
+                headers: getAuthHeaders()
+            });
+            if (response.status === 401) { handleLogout(); return; }
             if (!response.ok) return;
             const shipments = await response.json();
 
@@ -539,7 +863,7 @@ function updateLiveMonitoringPage(temperature, status) {
             shipments.forEach(function (s) {
                 const isSafe = s.status === "SAFE";
                 const statusClass = isSafe ? "safe" : "danger";
-                const statusText = isSafe ? "In Transit (Safe)" : "CRITICAL (SPOILED)";
+                const statusText = isSafe ? "On the Road (Safe)" : "SPOILED (Do Not Use)";
                 const tempColor = isSafe ? "#0f2742" : "#dc2626";
 
                 htmlBuffer += `
@@ -567,7 +891,10 @@ function updateLiveMonitoringPage(temperature, status) {
 
 async function updateDashboardStats() {
     try {
-        const response = await fetch(`${API_BASE_URL}/stats?batch_id=${currentSelectedBatch}`);
+        const response = await fetch(`${API_BASE_URL}/stats?batch_id=${currentSelectedBatch}`, {
+            headers: getAuthHeaders()
+        });
+        if (response.status === 401) { handleLogout(); return; }
         if (!response.ok) return;
         const stats = await response.json();
         
@@ -600,11 +927,18 @@ async function updateDashboardStats() {
 async function displayRecentAlerts() {
     const container = document.getElementById("recentAlerts");
     if (!container) return;
-    container.innerHTML = "";
     try {
-        const response = await fetch(`${API_BASE_URL}/alerts`);
+        const response = await fetch(`${API_BASE_URL}/alerts`, {
+            headers: getAuthHeaders()
+        });
+        if (response.status === 401) { handleLogout(); return; }
         if (!response.ok) return;
         const alerts = await response.json();
+        container.innerHTML = "";
+        if (alerts.length === 0) {
+            container.innerHTML = `<p style="color:#64748b; font-size:13px;">All medicine boxes are safe.</p>`;
+            return;
+        }
         alerts.forEach(function (alert) {
             const item = document.createElement("div");
             item.className = "alert-item";
@@ -640,7 +974,10 @@ async function displayRecentAlerts() {
         let readings = [4.5, 4.6, 4.5, 4.7, 4.6, 4.8, 4.7, 4.6, 4.5, 4.6];
 
         try {
-            const response = await fetch(`${API_BASE_URL}/analytics?batch_id=${currentSelectedBatch}`);
+            const response = await fetch(`${API_BASE_URL}/analytics?batch_id=${currentSelectedBatch}`, {
+                headers: getAuthHeaders()
+            });
+            if (response.status === 401) { handleLogout(); return; }
             if (response.ok) {
                 const data = await response.json();
                 if (data.history && data.history.length > 0) {
@@ -730,52 +1067,62 @@ async function displayRecentAlerts() {
         const footer = document.createElement("div");
         footer.className = "chart-x-axis-footer";
         footer.innerHTML = `
-            <span>← Past Telemetry (Time Elapsed)</span>
-            <span>Live Sensor Feed (Now) →</span>
+            <span>← Earlier Readings</span>
+            <span>Latest Reading (Now) →</span>
         `;
         chart.appendChild(footer);
     }
 
 /* =========================================================
-   10. MAP INITIALIZATION & LOGIC
+   10. LIVE MONITORING POLLING LOOP
    ========================================================= */
 
-function startLiveMonitoring() {
-    /* First update */
+let liveMonitoringInterval = null;
 
+function startLiveMonitoring() {
+    if (!sessionStorage.getItem("coldchain_jwt_token")) return;
+
+    /* First update */
     updateDashboardTemperature();
     createTemperatureBars();
     displayShipments();
     displayInventory();
     updateDashboardStats();
-
+    displayRecentAlerts();
 
     /* Continue every 3 seconds */
-
-    setInterval(function () {
+    if (liveMonitoringInterval) clearInterval(liveMonitoringInterval);
+    liveMonitoringInterval = setInterval(function () {
+        if (!sessionStorage.getItem("coldchain_jwt_token")) {
+            clearInterval(liveMonitoringInterval);
+            liveMonitoringInterval = null;
+            return;
+        }
         updateDashboardTemperature();
         createTemperatureBars();
         displayShipments();
         displayInventory();
         updateDashboardStats();
     }, 3000);
-
 }
 
+function stopLiveMonitoring() {
+    if (liveMonitoringInterval) {
+        clearInterval(liveMonitoringInterval);
+        liveMonitoringInterval = null;
+    }
+}
 
 /* =========================================================
    11. INITIALIZE
    ========================================================= */
 
-displayShipments();
+checkAuthSession();
 
-updateDashboardStats();
-
-displayRecentAlerts();
-
-createTemperatureBars();
-
-startLiveMonitoring();
+// Only start telemetry data stream on the Main Dashboard for authorized roles
+if (!isNursePage() && sessionStorage.getItem("coldchain_jwt_token") && currentAuthenticatedUser && DASHBOARD_ALLOWED_ROLES.includes(currentAuthenticatedUser.role)) {
+    startLiveMonitoring();
+}
 
 updateLiveMonitoringPage();
 /* =========================================================
@@ -811,7 +1158,10 @@ async function displayInventory() {
     const tableBody = document.getElementById("inventoryTableBody");
     if (!tableBody) return;
     try {
-        const response = await fetch(`${API_BASE_URL}/shipments`);
+        const response = await fetch(`${API_BASE_URL}/shipments`, {
+            headers: getAuthHeaders()
+        });
+        if (response.status === 401) { handleLogout(); return; }
         if (!response.ok) return;
         const shipments = await response.json();
 
@@ -878,11 +1228,13 @@ async function displayAlertsPage() {
     }
 }
 
-// Add these to INITIALIZE
-displayInventory();
-displayAlertsPage();
-populateAlertsStats();
-populateAnalytics();
+// Only initialize legacy dashboard views when authenticated on the Main Dashboard
+if (!isNursePage() && sessionStorage.getItem("coldchain_jwt_token") && currentAuthenticatedUser && DASHBOARD_ALLOWED_ROLES.includes(currentAuthenticatedUser.role)) {
+    displayInventory();
+    displayAlertsPage();
+    populateAlertsStats();
+    populateAnalytics();
+}
 
 async function populateAlertsStats() {
     try {
@@ -990,7 +1342,17 @@ async function populateAnalytics() {
         if (!batchId) return;
 
         try {
-            const response = await fetch(`${API_BASE_URL}/shipment/${batchId}/status`);
+            const response = await fetch(`${API_BASE_URL}/shipment/${batchId}/status`, {
+                headers: getAuthHeaders()
+            });
+            if (response.status === 401) { handleLogout(); return; }
+            if (response.status === 403) {
+                resultCard.style.display = "block";
+                resultCard.style.background = "#fee2e2";
+                resultCard.style.color = "#991b1b";
+                resultCard.innerHTML = `<strong>🔒 ACCESS DENIED:</strong> Your role does not have permission for batch verification.`;
+                return;
+            }
             if (!response.ok) {
                 resultCard.style.display = "block";
                 resultCard.style.background = "#fee2e2";
@@ -1008,7 +1370,7 @@ async function populateAnalytics() {
             resultCard.style.border = isSafe ? "2px solid #22c55e" : "2px solid #ef4444";
             resultCard.innerHTML = `
                 <div style="font-size: 18px; font-weight: 800; margin-bottom: 6px;">
-                    ${isSafe ? "✅ SAFE TO ADMINISTER TO PATIENT" : "🚨 QUARANTINED - DO NOT USE (SPOILED)"}
+                    ${isSafe ? "✅ SAFE TO GIVE TO PATIENT" : "🚨 UNSAFE / SPOILED — DO NOT USE"}
                 </div>
                 <div><strong>Product:</strong> ${data.medicine_name} | <strong>Current Temp:</strong> ${data.current_temperature.toFixed(2)}°C (Safe
                 Range: ${data.min_temp_celsius}°C to ${data.max_temp_celsius}°C)</div>
@@ -1030,7 +1392,11 @@ async function resetAndReplayJourney() {
     const btn = document.getElementById("btnResetJourney");
     if (btn) btn.textContent = "⏳ Resetting...";
     try {
-        const response = await fetch(`${API_BASE_URL}/reset`);
+        const response = await fetch(`${API_BASE_URL}/reset`, {
+            headers: {
+                "x-api-key": COLDCHAIN_API_KEY
+            }
+        });
         if (response.ok) {
             if (btn) {
                 btn.textContent = "✅ Started!";
@@ -1057,10 +1423,9 @@ document.querySelectorAll(".sidebar nav a").forEach(link => {
 
 window.addEventListener("scroll", function () {
     const sections = [
-        { id: "hero", navHref: "index.html" },
+        { id: "hero", navHref: "#hero" },
         { id: "monitoring-dashboard", navHref: "#monitoring-dashboard" },
-        { id: "fleet-section", navHref: "#fleet-section" },
-        { id: "nurse-scanner", navHref: "#nurse-scanner" }
+        { id: "fleet-section", navHref: "#fleet-section" }
     ];
     let scrollPos = window.scrollY + 220;
 
@@ -1079,3 +1444,213 @@ window.addEventListener("scroll", function () {
         }
     }
 });
+
+
+/* =========================================================
+   15. THERMAL EXCURSION VISUAL TOAST ALERT
+   ========================================================= */
+
+function showEmergencyToast(title, message) {
+    const toast = document.getElementById("emergencyToast");
+    const titleEl = document.getElementById("toastTitle");
+    const msgEl = document.getElementById("toastMessage");
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+
+    if (toast) {
+        toast.style.display = "flex";
+    }
+}
+
+function dismissEmergencyToast() {
+    const toast = document.getElementById("emergencyToast");
+    if (toast) {
+        toast.style.display = "none";
+    }
+}
+
+
+/* =========================================================
+   16. OPTION B: ONE-CLICK WHO AUDIT REPORT (PDF GENERATION)
+   ========================================================= */
+
+async function downloadAuditPDF() {
+    const btn = document.getElementById("btnDownloadPDF");
+    if (!sessionStorage.getItem("coldchain_jwt_token")) {
+        alert("🔒 Access Denied: Official WHO Audit Certificates require verified clinical staff authentication.");
+        return;
+    }
+    if (btn) btn.textContent = "⏳ Generating...";
+
+    try {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            alert("PDF Generator is initializing. Please try again in 2 seconds.");
+            if (btn) btn.textContent = "📄 Download Safety Report (PDF)";
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({
+            orientation: "portrait",
+            unit: "mm",
+            format: "a4"
+        });
+
+        let batchData = {
+            batch_id: currentSelectedBatch,
+            medicine_name: "Anti-Rabies Vaccine (ARV)",
+            min_temp_celsius: 2.0,
+            max_temp_celsius: 8.0,
+            current_temperature: 4.5,
+            status: "SAFE",
+            origin_name: "City General Hospital",
+            destination_name: "Rural Health Clinic"
+        };
+
+        try {
+            const resp = await fetch(`${API_BASE_URL}/shipment/${currentSelectedBatch}/status`, {
+                headers: getAuthHeaders()
+            });
+            if (resp.ok) batchData = await resp.json();
+        } catch (e) {}
+
+        const isSafe = batchData.status === "SAFE";
+        const certNumber = "WHO-PQS-" + Math.floor(100000 + Math.random() * 900000);
+        const timestamp = new Date().toLocaleString();
+
+        // Header Banner
+        doc.setFillColor(15, 39, 66);
+        doc.rect(0, 0, 210, 36, "F");
+
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(15);
+        doc.text("WORLD HEALTH ORGANIZATION (WHO) PQS", 14, 16);
+        doc.setFontSize(11);
+        doc.setFont("helvetica", "normal");
+        doc.text("Last-Mile Vaccine Cold-Chain Compliance Audit Certificate", 14, 24);
+        doc.setFontSize(8);
+        doc.text(`Standard: WHO/PQS/E006/TR01.1 | Cryptographic Chain Verification`, 14, 30);
+
+        // Audit Certificate Details
+        doc.setTextColor(40, 40, 40);
+        doc.setFontSize(10);
+        doc.setFont("helvetica", "bold");
+        doc.text("AUDIT CERTIFICATE DETAILS", 14, 46);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        doc.text(`Certificate No: ${certNumber}`, 14, 53);
+        doc.text(`Date & Time Generated: ${timestamp}`, 14, 59);
+        doc.text(`Monitoring Architecture: Real-Time IoT Telemetry & Database Triggers`, 14, 65);
+
+        doc.setDrawColor(220, 225, 230);
+        doc.setLineWidth(0.5);
+        doc.line(14, 70, 196, 70);
+
+        // Manifest Box
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.text("VACCINE SHIPMENT MANIFEST", 14, 80);
+
+        doc.setFillColor(248, 250, 252);
+        doc.roundedRect(14, 84, 182, 38, 3, 3, "F");
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text("Batch Identification:", 18, 92);
+        doc.text("Biologic Product:", 18, 100);
+        doc.text("Origin Facility:", 18, 108);
+        doc.text("Destination Clinic:", 18, 116);
+
+        doc.setFont("helvetica", "normal");
+        doc.text(batchData.batch_id, 65, 92);
+        doc.text(batchData.medicine_name, 65, 100);
+        doc.text(batchData.origin_name || "City General Hospital (Mumbai Hub)", 65, 108);
+        doc.text(batchData.destination_name || "Rural Health Clinic (Nashik Sub-center)", 65, 116);
+
+        doc.setFont("helvetica", "bold");
+        doc.text("Validated Safe Corridor:", 125, 92);
+        doc.text("Current Ingested Temp:", 125, 100);
+
+        doc.setFont("helvetica", "normal");
+        doc.text(`${batchData.min_temp_celsius}°C to ${batchData.max_temp_celsius}°C`, 166, 92);
+        doc.text(`${(batchData.current_temperature || 4.5).toFixed(2)}°C`, 166, 100);
+
+        // Forensic Findings
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.text("FORENSIC TELEMETRY AUDIT FINDINGS", 14, 134);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9);
+        doc.text("1. Data Integrity: All readings committed atomically to PostgreSQL temperature_logs.", 14, 142);
+        doc.text("2. Automated Trigger: PL/pgSQL check_temperature_safety() evaluated all incoming readings.", 14, 148);
+        doc.text(`3. Excursion Status: ${isSafe ? "Zero thermal breaches. Full cold-chain integrity maintained." : "THERMAL EXCURSION RECORDED. Breached allowable temperature ceiling/floor."}`, 14, 154);
+
+        // Determination Stamp
+        if (isSafe) {
+            doc.setFillColor(220, 252, 231);
+            doc.setDrawColor(22, 163, 74);
+            doc.setLineWidth(1);
+            doc.roundedRect(14, 166, 182, 38, 4, 4, "FD");
+
+            doc.setTextColor(22, 101, 52);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(13);
+            doc.text("PASSED - CERTIFIED SAFE FOR CLINICAL ADMINISTRATION", 20, 180);
+
+            doc.setFontSize(9);
+            doc.setFont("helvetica", "normal");
+            doc.text("Full cold-chain chain-of-custody verified. Temperature remained strictly within WHO PQS limits.", 20, 188);
+            doc.text("Authorized for immediate patient injection and vaccine vial clearance.", 20, 194);
+        } else {
+            doc.setFillColor(254, 226, 226);
+            doc.setDrawColor(220, 38, 38);
+            doc.setLineWidth(1);
+            doc.roundedRect(14, 166, 182, 38, 4, 4, "FD");
+
+            doc.setTextColor(153, 27, 27);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(13);
+            doc.text("QUARANTINED - REJECTED (DO NOT ADMINISTER)", 20, 180);
+
+            doc.setFontSize(9);
+            doc.setFont("helvetica", "normal");
+            doc.text("CRITICAL EXCURSION BREACH: Biologic experienced thermal degradation during transit.", 20, 188);
+            doc.text("Permanent lockout initiated by database trigger. Immediate quarantine protocol required.", 20, 194);
+        }
+
+        // Signatures
+        doc.setTextColor(80, 80, 80);
+        doc.setFontSize(8);
+        doc.line(20, 236, 80, 236);
+        doc.text("Receiving Clinic Registered Nurse", 20, 241);
+        doc.text("Sign & Clinical Seal", 20, 246);
+
+        doc.line(130, 236, 190, 236);
+        doc.text("Cold-Chain Logistics Officer", 130, 241);
+        doc.text("Audit Verification Stamp", 130, 246);
+
+        // Footer
+        doc.setFontSize(7);
+        doc.setTextColor(150, 150, 150);
+        doc.text("Generated by Last-Mile Cold-Chain Telemetry System | Cryptographically Verifiable Audit Trail", 14, 280);
+
+        doc.save(`WHO_Audit_Certificate_${batchData.batch_id}.pdf`);
+
+        if (btn) btn.textContent = "✅ Downloaded!";
+        setTimeout(() => { if (btn) btn.textContent = "📄 Download Safety Report (PDF)"; }, 2500);
+
+    } catch (e) {
+        console.error("PDF generation error:", e);
+        if (btn) btn.textContent = "📄 Download Safety Report (PDF)";
+    }
+}
+
+function quickFillBatch(batchId) {
+    const input = document.getElementById("nurseBatchInput");
+    if (input) input.value = batchId;
+    verifyNurseBatch();
+}

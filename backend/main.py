@@ -1,6 +1,12 @@
 import os
 import asyncio
-from fastapi import FastAPI, HTTPException
+import hmac
+import hashlib
+import json
+import base64
+import time
+from typing import List
+from fastapi import FastAPI, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from database import get_db_connection
@@ -8,24 +14,133 @@ from psycopg2.extras import RealDictCursor
 
 app = FastAPI(title="Last-Mile Cold-Chain API", description="API for tracking vaccine temperatures.")
 
-# Allow the frontend HTML file to talk to this API
+# Security API Token for IoT Ingestion & Fleet Reset
+COLDCHAIN_API_KEY = os.environ.get("COLDCHAIN_API_KEY", "COLDCHAIN_SECURE_2026")
+
+def verify_api_key(x_api_key: str = Header(default="")):
+    """Validates secret device/admin key on sensitive endpoints."""
+    if x_api_key != COLDCHAIN_API_KEY:
+        raise HTTPException(
+            status_code=403, 
+            detail="Forbidden: Invalid or missing x-api-key security header."
+        )
+
+# =====================================================================
+# CRYPTOGRAPHIC AUTHENTICATION & TOKEN SECURITY
+# =====================================================================
+JWT_SECRET = os.environ.get("JWT_SECRET", "COLDCHAIN_SUPER_SECRET_SIGNING_KEY_2026")
+
+STAFF_ACCOUNTS = {
+    "Urwal": {
+        "hash": hashlib.sha256(os.environ["OFFICER1"].encode()).hexdigest(),
+        "name": "Urwal",
+        "role": "HEAD"
+    },
+
+    "Lavanya": {
+        "hash": hashlib.sha256(os.environ["OFFICER2"].encode()).hexdigest(),
+        "name": "Lavanya",
+        "role": "HEAD"
+    },
+
+    "Anita": {
+        "hash": hashlib.sha256(os.environ["NURSE1"].encode()).hexdigest(),
+        "name": "Staff Nurse Anita",
+        "role": "NURSE"
+    },
+    "WHO": {
+        "hash": hashlib.sha256(os.environ["AUDIT1"].encode()).hexdigest(),
+        "name": "Dr. K. Rao (WHO)",
+        "role": "AUDITOR"
+    }
+}
+
+def create_access_token(data: dict):
+    payload = data.copy()
+    payload["exp"] = int(time.time()) + 7200  # Valid for 2 hours
+    payload_bytes = json.dumps(payload, separators=(',', ':')).encode('utf-8')
+    payload_b64 = base64.urlsafe_b64encode(payload_bytes).decode('utf-8').rstrip('=')
+    signature = hmac.new(JWT_SECRET.encode('utf-8'), payload_b64.encode('utf-8'), hashlib.sha256).hexdigest()
+    return f"{payload_b64}.{signature}"
+
+DASHBOARD_ROLES = ("HEAD", "LOGISTICS_HEAD", "AUDITOR")
+VERIFICATION_ROLES = ("HEAD", "LOGISTICS_HEAD", "AUDITOR", "NURSE")
+
+def verify_user_token(authorization: str = Header(default=""), allowed_roles: tuple = None):
+    """Security Guard: Blocks any request lacking a valid signed bearer token or required role."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Unauthorized: Access token missing or invalid.")
+    
+    token = authorization.split("Bearer ")[1].strip()
+    try:
+        parts = token.split(".")
+        if len(parts) != 2:
+            raise HTTPException(status_code=401, detail="Malformed security token.")
+        
+        payload_b64, signature = parts[0], parts[1]
+        expected_sig = hmac.new(JWT_SECRET.encode('utf-8'), payload_b64.encode('utf-8'), hashlib.sha256).hexdigest()
+        
+        if not hmac.compare_digest(signature, expected_sig):
+            raise HTTPException(status_code=401, detail="Invalid token signature.")
+        
+        padded = payload_b64 + '=' * (-len(payload_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded).decode('utf-8'))
+        
+        if payload.get("exp", 0) < int(time.time()):
+            raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=401, detail="Unauthorized access token.")
+
+    if allowed_roles and payload.get("role") not in allowed_roles:
+        raise HTTPException(status_code=403, detail="Forbidden: Insufficient role permissions for this resource.")
+
+    return payload
+
+# Hardened CORS Policy
+ALLOWED_ORIGINS = [
+    "http://localhost",
+    "http://localhost:5500",
+    "http://localhost:8000",
+    "http://127.0.0.1",
+    "http://127.0.0.1:5500",
+    "http://127.0.0.1:8000",
+    "https://coldchain-tracker-1-4kr4.onrender.com",
+    "https://coldchain-tracker-3k66.onrender.com",
+    "null"  # Required for local file:// execution
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.onrender\.com|file://.*",
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
+# OWASP Recommended Security Response Headers
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
 # --- Pydantic Models for Data Validation ---
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
 class TemperatureLog(BaseModel):
     batch_id: str
     temperature: float
 
-from typing import List
-
 class BatchTelemetry(BaseModel):
-        readings: List[TemperatureLog] 
+    readings: List[TemperatureLog] 
 
 class BatchRegistration(BaseModel):
     batch_id: str
@@ -33,15 +148,42 @@ class BatchRegistration(BaseModel):
     origin_id: int
     destination_id: int
 
+class ErrorLog(BaseModel):
+    message: str
+    source: str
+    lineno: int
+    colno: int
+    error: str
+
 # --- API Endpoints ---
 
 @app.get("/")
 def read_root():
     return {"message": "Cold-Chain Tracker API is running."}
 
+@app.post("/auth/login")
+def login_for_access_token(credentials: LoginRequest):
+    """Authenticates staff with exact case-sensitive username matching and hashed password check."""
+    username = credentials.username.strip()
+    user = STAFF_ACCOUNTS.get(username)
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid staff credentials.")
+
+    typed_hash = hashlib.sha256(credentials.password.encode('utf-8')).hexdigest()
+    if not hmac.compare_digest(typed_hash, user["hash"]):
+        raise HTTPException(status_code=401, detail="Invalid staff credentials.")
+
+    token = create_access_token({"sub": username, "role": user["role"], "name": user["name"]})
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {"name": user["name"], "role": user["role"]}
+    }
+
 @app.post("/sensor/data")
-def receive_temperature_data(log: TemperatureLog):
+def receive_temperature_data(log: TemperatureLog, x_api_key: str = Header(default="")):
     """Receives data from the IoT Simulator and saves it to the DB."""
+    verify_api_key(x_api_key)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -63,8 +205,9 @@ def receive_temperature_data(log: TemperatureLog):
         conn.close()
         
 @app.post("/sensor/batch")
-def receive_batch_temperature_data(batch: BatchTelemetry):
+def receive_batch_temperature_data(batch: BatchTelemetry, x_api_key: str = Header(default="")):
         """Receives all 10 cooler readings simultaneously and commits them in one transaction."""
+        verify_api_key(x_api_key)
         conn = get_db_connection()
         if not conn:
             raise HTTPException(status_code=500, detail="Database connection failed")
@@ -85,8 +228,9 @@ def receive_batch_temperature_data(batch: BatchTelemetry):
             conn.close()
 
 @app.get("/shipment/{batch_id}/status")
-def check_shipment_status(batch_id: str):
-    """Used by the Nurse Scanner App to check if a batch is safe."""
+def check_shipment_status(batch_id: str, authorization: str = Header(default="")):
+    """Used by the Nurse Verification Portal to check if a batch is safe."""
+    verify_user_token(authorization, allowed_roles=VERIFICATION_ROLES)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -122,7 +266,8 @@ def check_shipment_status(batch_id: str):
         conn.close()
 
 @app.get("/shipments")
-def get_all_shipments():
+def get_all_shipments(authorization: str = Header(default="")):
+    verify_user_token(authorization, allowed_roles=DASHBOARD_ROLES)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -148,7 +293,8 @@ def get_all_shipments():
         conn.close()
 
 @app.get("/alerts")
-def get_recent_alerts():
+def get_recent_alerts(authorization: str = Header(default="")):
+    verify_user_token(authorization, allowed_roles=DASHBOARD_ROLES)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -173,7 +319,7 @@ def get_recent_alerts():
         for alert in alerts:
             formatted_alerts.append({
                 "time": alert["time"],
-                "message": "Temperature exceeded safe range (Trigger activated)",
+                "message": "Temperature went outside safe range (Batch locked)",
                 "shipment": alert["shipment"],
                 "temperature": f"{alert['temperature']}°C",
                 "severity": "Critical",
@@ -186,7 +332,8 @@ def get_recent_alerts():
         conn.close()
 
 @app.get("/stats")
-def get_dashboard_stats(batch_id: str = "BATCH-RABIES-01"):
+def get_dashboard_stats(batch_id: str = "BATCH-RABIES-01", authorization: str = Header(default="")):
+    verify_user_token(authorization, allowed_roles=DASHBOARD_ROLES)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -231,7 +378,8 @@ def log_client_error(log: ErrorLog):
     return {"status": "logged"}
 
 @app.get("/analytics")
-def get_analytics(batch_id: str = "BATCH-RABIES-01"):
+def get_analytics(batch_id: str = "BATCH-RABIES-01", authorization: str = Header(default="")):
+    verify_user_token(authorization, allowed_roles=DASHBOARD_ROLES)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")
@@ -321,8 +469,9 @@ async def cloud_telemetry_loop():
         is_simulation_running = False
 
 @app.get("/reset")
-async def reset_demo_fleet():
+async def reset_demo_fleet(x_api_key: str = Header(default="")):
     """Resets all batches to SAFE, clears old logs, and launches a fresh 1-cycle delivery journey."""
+    verify_api_key(x_api_key)
     conn = get_db_connection()
     if not conn:
         raise HTTPException(status_code=500, detail="Database connection failed")

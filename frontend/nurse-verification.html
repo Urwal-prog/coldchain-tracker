@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nurse Batch Verification | Last Mile Cold Chain Tracker</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- CLINICAL SECURITY AUTHENTICATION GATE (RBAC) -->
+    <div id="authOverlay" class="auth-overlay">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="auth-icon-badge">🩺</div>
+                <h2>Nurse Verification Login</h2>
+                <p>Authorized Medical Staff Only (Nurse · Logistics Lead · WHO Auditor)</p>
+            </div>
+
+            <form id="loginForm" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label for="authUsername">User Name</label>
+                    <input type="text" id="authUsername" placeholder="Enter User Name" autocomplete="username" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="authPassword">Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" id="authPassword" placeholder="Enter password" autocomplete="current-password" required>
+                        <button type="button" class="btn-toggle-pass" onclick="togglePasswordVisibility()">Show</button>
+                    </div>
+                </div>
+
+                <div id="authError" class="auth-error" style="display:none;">
+                    ⚠️ Wrong username or password.
+                </div>
+
+                <button type="submit" class="btn-auth-submit">Login &amp; Open Portal</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- DEDICATED FRONTLINE NURSE VERIFICATION PORTAL -->
+    <div class="nurse-portal-shell" id="nursePortal" style="display: none !important;">
+        <header class="nurse-topbar">
+            <div class="nurse-topbar-brand">
+                <div class="nurse-brand-icon">❄️</div>
+                <div>
+                    <h1>Last Mile Cold Chain Tracker</h1>
+                    <p>Clinic Vaccine Safety Check</p>
+                </div>
+            </div>
+
+            <div class="nurse-topbar-actions">
+                <a href="index.html" id="btnBackToDashboard" class="btn-back-dashboard" style="display: none;" onclick="prepareCrossPageNavigation()">
+                    ← Main Dashboard
+                </a>
+
+                <div class="nurse-user-pill">
+                    <div class="user-avatar" id="userAvatar">SN</div>
+                    <div class="nurse-user-meta">
+                        <strong id="activeUserName">Staff Nurse</strong>
+                        <div class="user-role-status">
+                            <span class="online-indicator-dot"></span>
+                            <span id="activeUserBadge">Staff Nurse</span>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="handleLogout()" class="btn-nurse-logout" title="Log Out">
+                    🔒 Log Out
+                </button>
+            </div>
+        </header>
+
+        <main class="nurse-verification-main">
+            <section class="card nurse-verification-card" id="nurse-verification">
+                <div class="card-header">
+                    <div>
+                        <h2>Frontline Nurse Batch Verification</h2>
+                        <p>Enter a Batch Number / ID to check if vaccine is safe before giving to patient</p>
+                    </div>
+                    <span class="badge" style="background:#00897B; color:white;">PATIENT SAFETY CHECK</span>
+                </div>
+
+                <div class="nurse-input-row">
+                    <input
+                        type="text"
+                        id="nurseBatchInput"
+                        placeholder="Enter Batch Number (e.g. BATCH-POLIO-02)"
+                        onkeydown="if (event.key === 'Enter') verifyNurseBatch();"
+                    >
+                    <button onclick="verifyNurseBatch()" class="btn-verify-batch">Check Medicine</button>
+                </div>
+
+                <div id="nurseResultCard" class="nurse-result-card" style="display: none;"></div>
+            </section>
+        </main>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
