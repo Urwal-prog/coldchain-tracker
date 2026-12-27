@@ -67,7 +67,7 @@ function showAuthenticatedPortal(user) {
             window.location.replace("nurse-verification.html");
             return false;
         }
-        window.location.replace("index.html");
+        window.location.replace("dashboard.html");
         return false;
     }
 
@@ -141,7 +141,7 @@ const domGuard = new MutationObserver(() => {
         const parsedUser = JSON.parse(rawUser);
         if (!getAllowedRolesForCurrentPage().includes(parsedUser.role) && isPortalVisible) {
             portal.style.setProperty("display", "none", "important");
-            window.location.replace(parsedUser.role === "NURSE" ? "nurse-verification.html" : "index.html");
+            window.location.replace(parsedUser.role === "NURSE" ? "nurse-verification.html" : "dashboard.html");
         }
     } catch (e) {
         window.location.reload();
@@ -305,7 +305,7 @@ function handleLogout(isTimeout = false) {
     if (errEl) {
         if (isTimeout) {
             errEl.style.display = "block";
-            errEl.textContent = "🔒 Session locked due to 1 minutes of inactivity (Hospital Security Policy).";
+            errEl.textContent = "🔒 Session locked due to 1 minute of inactivity (Hospital Security Policy).";
         } else {
             errEl.style.display = "none";
         }
@@ -1370,7 +1370,7 @@ async function populateAnalytics() {
             resultCard.style.border = isSafe ? "2px solid #22c55e" : "2px solid #ef4444";
             resultCard.innerHTML = `
                 <div style="font-size: 18px; font-weight: 800; margin-bottom: 6px;">
-                    ${isSafe ? "✅ SAFE TO GIVE TO PATIENT" : "🚨 UNSAFE / SPOILED — DO NOT USE"}
+                    ${isSafe ? "✅ SAFE TO GIVE TO PATIENT" : "🚨 UNSAFE / SPOILED: DO NOT USE"}
                 </div>
                 <div><strong>Product:</strong> ${data.medicine_name} | <strong>Current Temp:</strong> ${data.current_temperature.toFixed(2)}°C (Safe
                 Range: ${data.min_temp_celsius}°C to ${data.max_temp_celsius}°C)</div>
@@ -1414,32 +1414,50 @@ async function resetAndReplayJourney() {
     }
 }
 
+let navClickLockUntil = 0;
+
+function setActiveSidebarLink(navHref) {
+    document.querySelectorAll(".sidebar nav li").forEach(li => {
+        const a = li.querySelector("a");
+        if (a && a.getAttribute("href") === navHref) {
+            li.classList.add("active");
+        } else {
+            li.classList.remove("active");
+        }
+    });
+}
+
 document.querySelectorAll(".sidebar nav a").forEach(link => {
     link.addEventListener("click", function () {
-        document.querySelectorAll(".sidebar nav li").forEach(li => li.classList.remove("active"));
-        this.parentElement.classList.add("active");
+        const href = this.getAttribute("href");
+        if (href && href.startsWith("#")) {
+            setActiveSidebarLink(href);
+            navClickLockUntil = Date.now() + 800; // Prevent smooth-scroll from stealing highlight mid-scroll
+        }
     });
 });
 
 window.addEventListener("scroll", function () {
-    const sections = [
-        { id: "hero", navHref: "#hero" },
-        { id: "monitoring-dashboard", navHref: "#monitoring-dashboard" },
-        { id: "fleet-section", navHref: "#fleet-section" }
-    ];
-    let scrollPos = window.scrollY + 220;
+    if (Date.now() < navClickLockUntil) return;
 
+    const sections = [
+        { id: "monitoring-dashboard", navHref: "#monitoring-dashboard" },
+        { id: "fleet-section", navHref: "#fleet-section" },
+        { id: "recent-alerts", navHref: "#recent-alerts" }
+    ];
+
+    // If user reached the bottom of the page, always highlight the last section (Danger Alerts)
+    const atBottom = (window.innerHeight + Math.ceil(window.scrollY)) >= document.documentElement.scrollHeight - 40;
+    if (atBottom) {
+        setActiveSidebarLink("#recent-alerts");
+        return;
+    }
+
+    const scrollPos = window.scrollY + 220;
     for (let i = sections.length - 1; i >= 0; i--) {
         const sec = document.getElementById(sections[i].id);
         if (sec && scrollPos >= sec.offsetTop) {
-            document.querySelectorAll(".sidebar nav li").forEach(li => {
-                const a = li.querySelector("a");
-                if (a && a.getAttribute("href") === sections[i].navHref) {
-                    li.classList.add("active");
-                } else {
-                    li.classList.remove("active");
-                }
-            });
+            setActiveSidebarLink(sections[i].navHref);
             break;
         }
     }

@@ -1,378 +1,668 @@
 <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Operations Dashboard | Last Mile Cold Chain Tracker</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-        <!-- jsPDF for Client-side Safety Report Generation -->
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-        <link rel="stylesheet" href="style.css">
-    </head>
-    <body>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Last Mile Cold Chain Tracker | Vaccine Safety Overview</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230F2742'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36'%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body class="public-body">
 
-    <!-- CLINICAL SECURITY AUTHENTICATION GATE (RBAC) -->
-    <div id="authOverlay" class="auth-overlay">
-        <div class="auth-card">
-            <div class="auth-header">
-                <div class="auth-icon-badge">🔐</div>
-                <h2>Verify Your Identity</h2>
-                <p>Authorized Medical Staff Only</p>
+    <!-- PUBLIC NAVIGATION BAR -->
+    <header class="public-navbar">
+        <a href="index.html" class="public-brand">
+            <span class="public-brand-icon">❄️</span>
+            <span>Last Mile Cold Chain Tracker</span>
+        </a>
+        <nav class="public-nav-links">
+            <a href="#problem">The Problem</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#ranges">What We Protect</a>
+            <a href="#portals">Portals</a>
+        </nav>
+        <div class="public-nav-actions">
+            <a href="nurse-verification.html" class="btn-public-secondary">Nurse Check</a>
+            <a href="dashboard.html" class="btn-public-primary">Staff Login</a>
+        </div>
+    </header>
+
+    <!-- HERO SECTION -->
+    <section class="landing-hero" id="top">
+        <div class="landing-hero-inner">
+            <div class="landing-hero-text">
+                <h1>Keeping Every<br><span>Degree on Track.</span></h1>
+                <p class="landing-subtitle">
+                    Simple, reliable temperature tracking that protects vaccines and medicines during delivery from main hospitals to village clinics.
+                </p>
+                <div class="landing-hero-actions">
+                    <a href="dashboard.html" class="btn-public-primary btn-public-lg">Open Staff Dashboard →</a>
+                    <a href="nurse-verification.html" class="btn-public-secondary btn-public-lg">Nurse Batch Check</a>
+                </div>
+                <p class="landing-note">
+                    🔒 No live patient or shipment data is shown on this public page. Staff login is required to access live tracking.
+                </p>
+            </div>
+        </div>
+
+        <!-- INTERACTIVE DELIVERY JOURNEY ANIMATION -->
+        <div class="landing-truck-card">
+            <div class="landing-truck-label">Move your mouse across the road to preview the delivery journey</div>
+            <div class="truck-route" id="truckRoute">
+                <div class="location cold-storage">
+                    <span class="location-icon">🏭</span>
+                    <span>Cold Storage</span>
+                </div>
+                <div class="route-line"></div>
+                <div class="truck-wrapper" id="truckWrapper">
+                    <div class="snowflakes">
+                        <span>❄</span><span>❄</span><span>❄</span><span>❄</span><span>❄</span>
+                    </div>
+                    <div class="truck" id="truck">🚚</div>
+                </div>
+                <div class="location medical-facility">
+                    <span class="location-icon">🏥</span>
+                    <span>Village Clinic</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION 1: INTERACTIVE BREACH SIMULATOR (LIVE SVG GRAPH) -->
+    <section class="ix-section" id="problem">
+        <div class="ix-wrap ix-reveal">
+            <div class="ix-head">
+                <span class="ix-eyebrow">INTERACTIVE PREVIEW</span>
+                <h2>See what happens when cooling fails.</h2>
+                <p>Tap a vaccine and trigger a warm spike below. Even after the box cools down again, the batch stays permanently locked.</p>
             </div>
 
-            <form id="loginForm" onsubmit="handleLogin(event)">
-                <div class="form-group">
-                    <label for="authUsername">User Name</label>
-                        <input type="text" id="authUsername" placeholder="Enter User Name" autocomplete="username" required>
+            <div class="sim-stage" id="simStage">
+                <div class="sim-topbar">
+                    <div class="sim-tabs" role="tablist" aria-label="Select vaccine category">
+                        <button type="button" class="sim-tab is-active" data-vaccine="std" role="tab" aria-selected="true">
+                            Anti-Rabies <small>2°–8°C</small>
+                        </button>
+                        <button type="button" class="sim-tab" data-vaccine="freeze" role="tab" aria-selected="false">
+                            Varicella <small>-25°–-15°C</small>
+                        </button>
+                        <button type="button" class="sim-tab" data-vaccine="ultra" role="tab" aria-selected="false">
+                            Comirnaty mRNA <small>-80°–-60°C</small>
+                        </button>
+                    </div>
+                    <div class="sim-status sim-status-safe" id="simStatus">
+                        <span class="sim-dot"></span>
+                        <span id="simStatusText">SAFE · IN RANGE</span>
+                    </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="authPassword">Password</label>
-                <div class="password-wrapper">
-                    <input type="password" id="authPassword" placeholder="Enter password" autocomplete="current-password" required>
-                        <button type="button" class="btn-toggle-pass" onclick="togglePasswordVisibility()">Show</button>
-                </div>
-            </div>
-                
-                <div id="authError" class="auth-error" style="display:none;">
-                    ⚠️ Wrong username or password.
-                </div>
+                <div class="sim-body">
+                    <div class="sim-chart-area">
+                        <svg id="simSvg" viewBox="0 0 640 270" preserveAspectRatio="xMidYMid meet" class="sim-svg" aria-label="Interactive temperature chart">
+                            <defs>
+                                <linearGradient id="simAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stop-color="#1565c0" stop-opacity="0.22" id="simGradTop"></stop>
+                                    <stop offset="100%" stop-color="#1565c0" stop-opacity="0.01" id="simGradBot"></stop>
+                                </linearGradient>
+                            </defs>
 
-                <button type="submit" class="btn-auth-submit">Login & Enter Dashboard</button>
-            </form>
-        </div>
-    </div>
+                            <!-- Subtle horizontal grid lines -->
+                            <line x1="56" y1="32" x2="618" y2="32" stroke="#eef2f6" stroke-width="1"></line>
+                            <line x1="56" y1="130" x2="618" y2="130" stroke="#eef2f6" stroke-width="1"></line>
+                            <line x1="56" y1="228" x2="618" y2="228" stroke="#e2e8f0" stroke-width="1"></line>
 
-    <!-- VISUAL THERMAL EXCURSION TOAST ALERT -->
-    <div id="emergencyToast" class="emergency-toast" style="display:none;">
-        <div class="toast-icon">🚨</div>
-        <div class="toast-body">
-            <strong id="toastTitle">TEMPERATURE ALERT</strong>
-            <p id="toastMessage">Cooler 2 temperature went outside the safe range!</p>
-        </div>
-        <div class="toast-actions">
-            <button onclick="dismissEmergencyToast()" class="btn-dismiss">✕</button>
-        </div>
-    </div>
+                            <rect id="simSafeBand" x="56" y="92" width="562" height="92" rx="4" fill="#dcfce7" opacity="0.65"></rect>
+                            <line id="simMaxLine" x1="56" y1="92" x2="618" y2="92" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="5 5"></line>
+                            <line id="simMinLine" x1="56" y1="184" x2="618" y2="184" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="5 5"></line>
 
-    <div class="dashboard" id="mainDashboard" style="display: none !important;">
+                            <text id="simLabelTop" x="46" y="36" text-anchor="end" class="sim-axis-text">14°C</text>
+                            <text id="simLabelMax" x="46" y="96" text-anchor="end" class="sim-axis-text sim-axis-safe">8°C</text>
+                            <text id="simLabelMin" x="46" y="188" text-anchor="end" class="sim-axis-text sim-axis-safe">2°C</text>
+                            <text id="simLabelBot" x="46" y="232" text-anchor="end" class="sim-axis-text">-2°C</text>
 
-        <!-- =========================================
-             SIDEBAR NAVIGATION
-        ========================================== -->
-        <aside class="sidebar">
-            <h2 class="sidebar-title">Last Mile Cold Chain Tracker</h2>
-            <nav>
-                <ul>
-                    <li class="active"><a href="#hero">Operations Dashboard</a></li>
-                    <li><a href="#monitoring-dashboard">Live Temperatures</a></li>
-                    <li><a href="#fleet-section">All Coolers & Stock</a></li>
-                </ul>
-            </nav>
+                            <text x="68" y="252" text-anchor="start" class="sim-axis-text">Depot</text>
+                            <text x="336" y="252" text-anchor="middle" class="sim-axis-text">Highway Transit</text>
+                            <text x="604" y="252" text-anchor="end" class="sim-axis-text">Clinic Now</text>
 
-            <!-- ACTIVE USER PROFILE & LOCK -->
-            <div class="sidebar-user-card" id="sidebarUserCard">
-                <div class="user-profile-header">
-                    <div class="user-avatar" id="userAvatar">LO</div>
-                    <div class="user-info">
-                        <strong id="activeUserName">Logistics Officer</strong>
-                        <div class="user-role-status">
-                            <span class="online-indicator-dot"></span>
-                            <span id="activeUserBadge">Logistics Lead</span>
+                            <text id="simBandLabel" x="68" y="176" text-anchor="start" class="sim-band-text">Safe zone (2°C to 8°C)</text>
+
+                            <path id="simArea" d="" fill="url(#simAreaGrad)"></path>
+                            <path id="simLine" d="" fill="none" stroke="#1565c0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+                            <circle id="simPulseRing" cx="604" cy="138" r="10" fill="#1565c0" opacity="0.2"></circle>
+                            <circle id="simCursor" cx="604" cy="138" r="5" fill="#1565c0" stroke="#ffffff" stroke-width="2.5"></circle>
+                        </svg>
+                    </div>
+
+                    <aside class="sim-side">
+                        <div class="sim-readout">
+                            <span>Current Reading</span>
+                            <strong id="simCurrentTemp">4.8°C</strong>
+                            <small id="simBatchCode">DEMO-RAB-204</small>
                         </div>
-                    </div>
-                </div>
-                <button onclick="handleLogout()" class="btn-logout" title="Lock System & Sign Out">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;">
-                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                    </svg>
-                    Log Out
-                </button>
-            </div>
-        </aside>
 
-        <!-- =========================================
-             MAIN CONTENT AREA
-        ========================================== -->
-        <main class="main-content">
-
-            <!-- HERO SECTION -->
-            <section class="hero-section" id="hero">
-                <div class="hero-content">
-                    <h1>Keeping Every<br><span>Degree on Track.</span></h1>
-                    <p class="hero-subtitle">
-                        Simple delivery monitoring for temperature-sensitive medical products.
-                    </p>
-                    <p class="hero-description">
-                        Track temperature in real time, catch unsafe conditions early, and protect vaccines throughout their delivery journey.
-                    </p>
-                    <div class="hero-actions">
-                        <a href="#monitoring-dashboard" class="hero-button">
-                            View Live Temperatures <span>↓</span>
-                        </a>
-                        <div class="hero-status">
-                            <span class="status-dot"></span>
-                            SYSTEM MONITORING
-                        </div>
-                    </div>
-                </div>
-
-                <!-- COLD CHAIN TRANSIT ANIMATION -->
-                <div class="truck-route" id="truckRoute">
-                    <div class="location cold-storage">
-                        <span class="location-icon">🏭</span>
-                        <span>Cold storage</span>
-                    </div>
-                    <div class="route-line"></div>
-                    <div class="truck-wrapper" id="truckWrapper">
-                        <div class="snowflakes">
-                            <span>❄</span><span>❄</span><span>❄</span><span>❄</span><span>❄</span>
-                        </div>
-                        <div class="truck" id="truck">🚚</div>
-                    </div>
-                    <div class="location medical-facility">
-                        <span class="location-icon">🏥</span>
-                        <span>Medical Facility</span>
-                    </div>
-                </div>
-
-                <!-- HERO LIVE TEMPERATURE GAUGE -->
-                <div class="hero-temperature-card">
-                    <div class="hero-temp-top">
-                        <span>SELECTED COOLER</span>
-                        <span class="live-indicator">● LIVE</span>
-                    </div>
-                    <div class="hero-temp-value">
-                        <span id="heroTemperature">4.5</span> °C
-                    </div>
-                    <div class="hero-temp-range">
-                        Safe Range: <strong id="shipPageRangeHero">2°C – 8°C</strong>
-                    </div>
-                    <div class="hero-temp-bar">
-                        <div class="hero-temp-progress"></div>
-                    </div>
-                </div>
-
-                <div class="scroll-indicator">
-                    <span>SCROLL TO EXPLORE</span>
-                    <div class="scroll-arrow">↓</div>
-                </div>
-            </section>
-
-            <!-- MONITORING DASHBOARD -->
-            <section class="dashboard-section" id="monitoring-dashboard">
-                <header class="topbar">
-                    <div>
-                        <h1>Vaccine Monitoring Dashboard</h1>
-                        <p>Live temperature tracking for all 10 active vaccine boxes</p>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                        <p class="system-status">
-                            <span class="status-dot"></span>
-                            System Online
-                        </p>
-                    </div>
-                </header>
-
-                <!-- CURRENT TEMPERATURE CARD -->
-                <section class="temperature-card">
-                    <div class="temperature-main">
-                        <div class="temperature-left">
-                            <p class="temperature-label">CURRENT TEMPERATURE</p>
-                            <div class="temperature-value">
-                                <span id="currentTemperature">4.5</span>°C
+                        <div class="sim-side-stats">
+                            <div class="sim-side-stat">
+                                <span>Peak Recorded</span>
+                                <strong id="simPeakTemp">5.2°C</strong>
                             </div>
-                            <p id="temperatureStatus" class="status normal-status">
-                                Within Safe Range
-                            </p>
-                        </div>
-                        <div class="temperature-meta">
-                            <p>Safe Range</p>
-                            <strong id="shipPageRangeCard">2°C – 8°C</strong>
-                            <p id="lastUpdated">Last updated: Just now</p>
-                        </div>
-                    </div>
-                    <div class="temperature-indicator">
-                        <div class="temperature-scale">
-                            <span id="tempScaleMin">2°</span>
-                            <div class="temperature-track">
-                                <div class="temperature-fill"></div>
-                            </div>
-                            <span id="tempScaleMax">8°</span>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- STATISTICS CARDS -->
-                <section class="stats">
-                    <div class="stat-card">
-                        <h3>Minimum Recorded</h3>
-                        <p><span id="minimumTemperature">4.0</span>°C</p>
-                    </div>
-                    <div class="stat-card">
-                        <h3>Maximum Recorded</h3>
-                        <p><span id="maximumTemperature">5.5</span>°C</p>
-                    </div>
-                    <div class="stat-card">
-                        <h3>Active Coolers</h3>
-                        <p id="activeShipments">10</p>
-                    </div>
-                    <div class="stat-card">
-                        <h3>Spoiled Batches</h3>
-                        <p id="activeAlerts">0</p>
-                    </div>
-                </section>
-
-                <!-- DASHBOARD GRID: CHART & AI -->
-                <div class="dashboard-grid">
-
-                    <!-- TEMPERATURE TREND CHART -->
-                    <section class="card temperature-history">
-                        <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
-                            <div>
-                                <h2>Live Temperature Graph</h2>
-                                <p>Live readings for the selected medicine box</p>
-                            </div>
-                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width: 100%;">
-                                <!-- 10-COOLER SELECTOR -->
-                                <select id="coolerSelector" onchange="switchCooler(this.value)" style="max-width: 250px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; padding:6px 10px; border-radius:6px; border:1px solid #cbd5e1; font-size:11px; font-weight:700; color:#0f2742; background:#f8fafc; cursor:pointer;">
-                                    <option value="BATCH-RABIES-01">📦 Cooler 1: Anti-Rabies (2°–8°C)</option>
-                                    <option value="BATCH-POLIO-02">📦 Cooler 2: Oral Polio (Heat Spike)</option>
-                                    <option value="BATCH-HEPB-03">📦 Cooler 3: Hep B (Freeze Spike)</option>
-                                    <option value="BATCH-INSULIN-04">📦 Cooler 4: Human Insulin (2°–8°C)</option>
-                                    <option value="BATCH-TETANUS-05">📦 Cooler 5: Tetanus Toxoid (2°–8°C)</option>
-                                    <option value="BATCH-BCG-06">📦 Cooler 6: BCG Vaccine (2°–8°C)</option>
-                                    <option value="BATCH-MR-07">📦 Cooler 7: Measles-Rubella (2°–8°C)</option>
-                                    <option value="BATCH-ROTA-08">📦 Cooler 8: Rotavirus Oral (2°–8°C)</option>
-                                    <option value="BATCH-VARICELLA-09">📦 Cooler 9: Varicella (-25° to -15°C)</option>
-                                    <option value="BATCH-COVID-10">📦 Cooler 10: Comirnaty mRNA (-80° to -60°C)</option>
-                                </select>
-                                <button id="btnResetJourney" onclick="resetAndReplayJourney()" title="Restart 10-Step Journey & Reset Batches" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:700; cursor:pointer;">🔄 Reset & Replay</button>
-                                <span class="badge safe">LIVE</span>
+                            <div class="sim-side-stat">
+                                <span>Database Lock</span>
+                                <strong id="simLockState" class="text-safe">Unlocked · Safe</strong>
                             </div>
                         </div>
-                        <div class="temperature-chart" id="temperatureChart"></div>
-                    </section>
 
-                    <!-- AI MONITORING CARD -->
-                    <section class="card ai-monitoring" style="align-self: start;">
-                        <div class="card-header">
-                            <div>
-                                <h2>Automatic Safety Check</h2>
-                                <p>Checks if temperatures stay safe</p>
-                            </div>
-                            <span id="aiStatus" class="badge safe">STABLE</span>
-                        </div>
-                        <div class="ai-content">
-                            <div class="ai-icon">AI</div>
-                            <div class="ai-text">
-                                <h3>Monitoring Active</h3>
-                                <p id="aiMessage">Temperature is currently within configured safe range.</p>
-                            </div>
-                        </div>
-                        <div class="ai-metrics">
-                            <div>
-                                <span>Condition</span>
-                                <strong id="aiStability">Stable</strong>
-                            </div>
-                            <div>
-                                <span>Safety Score</span>
-                                <strong id="aiCompliance" style="color:#16a34a;">100%</strong>
-                            </div>
-                        </div>
-                    </section>
-                </div>
-
-                <!-- CURRENT SHIPMENT DETAIL CARD -->
-                <section class="card current-shipment">
-                    <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
-                        <div>
-                            <h2>Selected Cooler Details</h2>
-                            <p>Medicine box & delivery details</p>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <!-- OPTION B: SAFETY REPORT PDF DOWNLOAD -->
-                            <button id="btnDownloadPDF" onclick="downloadAuditPDF()" title="Download Official Safety Report" style="background:#0f2742; color:#ffffff; border:none; border-radius:6px; padding:6px 12px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:6px;">
-                                📄 Download Safety Report (PDF)
+                        <div class="sim-side-actions">
+                            <button type="button" class="sim-btn sim-btn-danger" id="btnSimSpike">
+                                🔥 Simulate Heat Spike
                             </button>
-                            <span class="badge safe">ON THE ROAD</span>
+                            <button type="button" class="sim-btn sim-btn-cool" id="btnSimCool" disabled>
+                                ❄️ Cool Down Again
+                            </button>
+                            <button type="button" class="sim-btn sim-btn-ghost" id="btnSimReset">
+                                ↺ Reset Batch
+                            </button>
                         </div>
-                    </div>
-                    <div class="shipment-details">
-                        <div class="info-item">
-                            <span>Batch ID</span><strong id="shipPageId">BATCH-RABIES-01</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Medicine</span><strong id="shipPageProduct">Anti-Rabies Vaccine (ARV)</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Doses</span><strong>150 vials</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Sent From</span><strong id="shipPageOrigin">City General Hospital</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Sending To</span><strong id="shipPageDest">Rural Health Clinic</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Safe Range</span><strong id="shipPageRange">2°C – 8°C</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Live Temp</span><strong id="shipmentCurrentTemperature">4.5°C</strong>
-                        </div>
-                        <div class="info-item">
-                            <span>Status</span><strong id="shipmentStatus" class="safe">Within Safe Range</strong>
-                        </div>
-                    </div>
-                </section>
 
-                <!-- ALL MEDICINE BOXES & STOCK TABLE -->
-                <section class="card" id="fleet-section" style="margin-top: 24px;">
-                    <div class="card-header">
+                        <p class="sim-caption" id="simCaption">
+                            Live readings stay inside the green zone. Click <strong>Simulate Heat Spike</strong> to test the automatic lock.
+                        </p>
+                    </aside>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION 2: INTERACTIVE 4-STEP FLOW -->
+    <section class="ix-section ix-section-soft" id="how-it-works">
+        <div class="ix-wrap ix-reveal">
+            <div class="flow-shell">
+                <div class="flow-nav" role="tablist" aria-label="How the tracker protects vaccines">
+                    <button type="button" class="flow-step is-active" data-step="0" role="tab" aria-selected="true">
+                        <span class="flow-num">01</span>
+                        <span class="flow-label">Sensor updates</span>
+                    </button>
+                    <button type="button" class="flow-step" data-step="1" role="tab" aria-selected="false">
+                        <span class="flow-num">02</span>
+                        <span class="flow-label">Auto lock</span>
+                    </button>
+                    <button type="button" class="flow-step" data-step="2" role="tab" aria-selected="false">
+                        <span class="flow-num">03</span>
+                        <span class="flow-label">Live alerts</span>
+                    </button>
+                    <button type="button" class="flow-step" data-step="3" role="tab" aria-selected="false">
+                        <span class="flow-num">04</span>
+                        <span class="flow-label">Nurse verdict</span>
+                    </button>
+                </div>
+                <div class="flow-progress"><span id="flowProgressBar"></span></div>
+
+                <div class="flow-body" id="flowBody">
+                    <div class="flow-copy">
+                        <span class="flow-badge" id="flowBadge">STEP 01 · EVERY 3 SECONDS</span>
+                        <h3 id="flowTitle">Ten coolers report in a single fast update.</h3>
+                        <p id="flowDesc">Simulated IoT sensors send fresh temperatures to the server automatically without refreshing the page.</p>
+                    </div>
+                    <div class="flow-visual" id="flowVisual">
+                        <div class="fv-pill fv-blue" id="fvPill">📡 10 coolers synced · 3s cycle</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION 3: TEMPERATURE WINDOWS + LIVE NURSE BATCH CHECK PREVIEW -->
+    <section class="ix-section" id="ranges">
+        <div class="ix-wrap ix-reveal">
+            <div class="check-split">
+                <div class="check-intro">
+                    <span class="ix-eyebrow">BEFORE INJECTION</span>
+                    <h2>One batch number.<br>Instant verdict.</h2>
+                    <p>Clinics don't read graphs. Nurses type the batch number and get a clear Safe or Do Not Use answer in under a second.</p>
+
+                    <div class="window-chips">
+                        <button type="button" class="window-chip is-active" data-sync-vac="std">
+                            <span class="wc-dot wc-teal"></span>
+                            <div>
+                                <strong>2°C to 8°C</strong>
+                                <small>8 Standard Vaccines &amp; Insulin</small>
+                            </div>
+                        </button>
+                        <button type="button" class="window-chip" data-sync-vac="freeze">
+                            <span class="wc-dot wc-blue"></span>
+                            <div>
+                                <strong>-25°C to -15°C</strong>
+                                <small>Varicella (Deep Freeze)</small>
+                            </div>
+                        </button>
+                        <button type="button" class="window-chip" data-sync-vac="ultra">
+                            <span class="wc-dot wc-navy"></span>
+                            <div>
+                                <strong>-80°C to -60°C</strong>
+                                <small>Comirnaty mRNA (Ultra-Cold)</small>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="nurse-preview-card">
+                    <div class="np-header">
+                        <span>🩺 Nurse Batch Check Preview</span>
+                        <span class="np-tag">Sample Data</span>
+                    </div>
+
+                    <div class="np-input-row">
+                        <input type="text" id="demoBatchInput" value="DEMO-RAB-204" aria-label="Sample batch number" placeholder="Enter sample batch...">
+                        <button type="button" id="btnDemoVerify">Verify</button>
+                    </div>
+
+                    <div class="np-samples">
+                        <span>Try:</span>
+                        <button type="button" class="np-sample-btn" data-sample="DEMO-SAFE-01">DEMO-SAFE-01</button>
+                        <button type="button" class="np-sample-btn" data-sample="DEMO-SPIKE-09">DEMO-SPIKE-09</button>
+                        <button type="button" class="np-sample-btn" id="btnUseSimBatch">Graph batch ↑</button>
+                    </div>
+
+                    <div class="np-result np-result-safe" id="demoVerifyResult">
+                        <div class="np-verdict-icon" id="demoVerdictIcon">✓</div>
                         <div>
-                            <h2>All Medicine Boxes & Stock</h2>
-                            <p>Live temperature and safety status of all 10 boxes</p>
-                        </div>
-                        <span class="badge safe">10 ACTIVE COOLERS</span>
-                    </div>
-                    <div style="overflow-x: auto;">
-                        <table class="data-table" style="width: 100%; border-collapse: collapse; margin-top: 12px;">
-                            <thead>
-                                <tr style="text-align: left; border-bottom: 2px solid #e2e8f0; font-size: 12px; color: #64748b;">
-                                    <th style="padding: 10px 12px;">BATCH ID</th>
-                                    <th style="padding: 10px 12px;">VACCINE PRODUCT</th>
-                                    <th style="padding: 10px 12px;">DESTINATION CLINIC</th>
-                                    <th style="padding: 10px 12px;">CURRENT TEMP</th>
-                                    <th style="padding: 10px 12px;">SAFETY STATUS</th>
-                                </tr>
-                            </thead>
-                            <tbody id="shipmentTableBody">
-                                <!-- Dynamically populated every 3 seconds from PostgreSQL -->
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-
-                <!-- RECENT ALERTS LIST -->
-                <section class="card recent-alerts" id="recent-alerts" style="margin-top: 24px;">
-                    <div class="card-header">
-                        <div>
-                            <h2>Temperature Danger Alerts</h2>
-                            <p>Batches automatically locked as spoiled</p>
+                            <strong id="demoVerdictTitle">SAFE TO USE</strong>
+                            <p id="demoVerdictDesc">DEMO-RAB-204 stayed within 2°C to 8°C for the entire trip.</p>
                         </div>
                     </div>
-                    <div id="recentAlerts">
-                        <p style="color:#64748b; font-size:13px;">All medicine boxes are safe.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- SECTION 4: TWO FOCUSED PORTALS -->
+    <section class="ix-section ix-section-tight" id="portals">
+        <div class="ix-wrap ix-reveal">
+            <div class="portal-bar">
+                <a href="dashboard.html" class="portal-tile portal-tile-navy">
+                    <div>
+                        <span class="pt-role">HEAD &amp; WHO AUDITOR</span>
+                        <h3>Operations Dashboard</h3>
+                        <p>Live charts, danger alerts, and PDF safety reports.</p>
                     </div>
-                </section>
+                    <span class="pt-cta pt-cta-light">Open Dashboard →</span>
+                </a>
 
-            </section>
-        </main>
-    </div>
+                <a href="nurse-verification.html" class="portal-tile portal-tile-teal">
+                    <div>
+                        <span class="pt-role pt-role-teal">NURSE · HEAD · AUDITOR</span>
+                        <h3>Nurse Batch Check</h3>
+                        <p>Fast, clean batch lookup before treating a patient.</p>
+                    </div>
+                    <span class="pt-cta pt-cta-teal">Open Batch Check →</span>
+                </a>
+            </div>
+        </div>
+    </section>
 
-    <script src="script.js"></script>
-    </body>
-    </html>
+    <!-- FOOTER WITH TECH STACK STRIP -->
+    <footer class="public-footer">
+        <div class="footer-brand">
+            <strong>❄️ Last Mile Cold Chain Tracker</strong>
+            <p>Protecting vaccines from hospital storage to village clinics.</p>
+        </div>
+        <div class="footer-stack">
+            <span class="footer-stack-label">Built With:</span>
+            <span class="stack-chip">Python</span>
+            <span class="stack-chip">FastAPI</span>
+            <span class="stack-chip">PostgreSQL</span>
+            <span class="stack-chip">PL/pgSQL Triggers</span>
+            <span class="stack-chip">Neon</span>
+            <span class="stack-chip">Render</span>
+            <span class="stack-chip">HTML / CSS / JS</span>
+        </div>
+    </footer>
+
+    <!-- LIGHTWEIGHT INTERACTIVE DEMO LOGIC (ZERO BACKEND CALLS) -->
+    <script>
+        (function () {
+            // 1. Existing Hero Truck Animation
+            const route = document.getElementById("truckRoute");
+            const truck = document.getElementById("truckWrapper");
+            if (route && truck) {
+                route.addEventListener("mousemove", function (event) {
+                    const rect = route.getBoundingClientRect();
+                    const mouseX = event.clientX - rect.left;
+                    const minX = rect.width * 0.09;
+                    const maxX = rect.width * 0.90;
+                    truck.style.left = Math.max(minX, Math.min(maxX, mouseX)) + "px";
+                });
+            }
+
+            // 2. Interactive Temperature Breach Simulator (sample data only)
+            const VACCINES = {
+                std: {
+                    name: "Anti-Rabies",
+                    code: "DEMO-RAB-204",
+                    min: 2, max: 8,
+                    axisMin: -2, axisMax: 14,
+                    spike: 12.5,
+                    baseSeries: [4.2, 4.6, 5.1, 4.7, 4.4, 4.9, 5.2, 4.6, 4.8]
+                },
+                freeze: {
+                    name: "Varicella",
+                    code: "DEMO-VAR-118",
+                    min: -25, max: -15,
+                    axisMin: -32, axisMax: -6,
+                    spike: -9.4,
+                    baseSeries: [-20.4, -19.8, -21.1, -20.2, -19.5, -20.8, -19.2, -20.1, -19.9]
+                },
+                ultra: {
+                    name: "Comirnaty mRNA",
+                    code: "DEMO-MRN-092",
+                    min: -80, max: -60,
+                    axisMin: -90, axisMax: -44,
+                    spike: -51.6,
+                    baseSeries: [-71.2, -70.1, -69.5, -70.8, -71.5, -69.9, -70.4, -71.0, -70.2]
+                }
+            };
+
+            let activeKey = "std";
+            let isSpoiled = false;
+            let isHotNow = false;
+            let series = VACCINES.std.baseSeries.slice();
+            let peakTemp = Math.max(...series);
+
+            const el = (id) => document.getElementById(id);
+            const mapY = (val, v) => {
+                const top = 32, bot = 228;
+                const ratio = (val - v.axisMin) / (v.axisMax - v.axisMin);
+                return Math.max(20, Math.min(230, bot - ratio * (bot - top)));
+            };
+
+            function formatTemp(n) {
+                return Number(n).toFixed(1) + "°C";
+            }
+
+            function renderSim() {
+                const v = VACCINES[activeKey];
+                const yMax = mapY(v.max, v);
+                const yMin = mapY(v.min, v);
+
+                el("simSafeBand").setAttribute("y", yMax);
+                el("simSafeBand").setAttribute("height", Math.max(12, yMin - yMax));
+                el("simMaxLine").setAttribute("y1", yMax);
+                el("simMaxLine").setAttribute("y2", yMax);
+                el("simMinLine").setAttribute("y1", yMin);
+                el("simMinLine").setAttribute("y2", yMin);
+
+                el("simLabelTop").textContent = v.axisMax + "°C";
+                el("simLabelMax").textContent = v.max + "°C";
+                el("simLabelMax").setAttribute("y", yMax + 4);
+                el("simLabelMin").textContent = v.min + "°C";
+                el("simLabelMin").setAttribute("y", yMin + 4);
+                el("simLabelBot").textContent = v.axisMin + "°C";
+                el("simBandLabel").textContent = "Safe zone (" + v.min + "°C to " + v.max + "°C)";
+                el("simBandLabel").setAttribute("y", yMin - 8);
+
+                const xStart = 68, xEnd = 604;
+                const step = (xEnd - xStart) / (series.length - 1);
+                const pts = series.map((val, i) => ({ x: xStart + i * step, y: mapY(val, v) }));
+
+                const lineD = pts.map((p, i) => (i === 0 ? "M" : "L") + p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
+                const areaD = lineD + " L" + pts[pts.length - 1].x.toFixed(1) + ",228 L" + pts[0].x.toFixed(1) + ",228 Z";
+
+                const accent = isSpoiled ? "#dc2626" : "#1565c0";
+                el("simLine").setAttribute("d", lineD);
+                el("simLine").setAttribute("stroke", accent);
+                el("simArea").setAttribute("d", areaD);
+                el("simGradTop").setAttribute("stop-color", accent);
+                el("simGradBot").setAttribute("stop-color", accent);
+
+                const last = pts[pts.length - 1];
+                el("simCursor").setAttribute("cx", last.x);
+                el("simCursor").setAttribute("cy", last.y);
+                el("simCursor").setAttribute("fill", accent);
+                el("simPulseRing").setAttribute("cx", last.x);
+                el("simPulseRing").setAttribute("cy", last.y);
+                el("simPulseRing").setAttribute("fill", accent);
+
+                const curr = series[series.length - 1];
+                el("simBatchCode").textContent = v.code;
+                el("simCurrentTemp").textContent = formatTemp(curr);
+                el("simCurrentTemp").className = isSpoiled ? "text-bad" : "";
+                el("simPeakTemp").textContent = formatTemp(peakTemp);
+                el("simPeakTemp").className = isSpoiled ? "text-bad" : "";
+
+                const statusEl = el("simStatus");
+                statusEl.className = "sim-status " + (isSpoiled ? "sim-status-bad" : "sim-status-safe");
+                el("simStatusText").textContent = isSpoiled
+                    ? (isHotNow ? "ALERT · LOCKED SPOILED" : "COOLED · STILL LOCKED")
+                    : "SAFE · IN RANGE";
+
+                const lockEl = el("simLockState");
+                lockEl.textContent = isSpoiled ? "Locked · SPOILED" : "Unlocked · Safe";
+                lockEl.className = isSpoiled ? "text-bad" : "text-safe";
+
+                el("btnSimCool").disabled = !isHotNow;
+                el("btnSimSpike").disabled = isHotNow;
+
+                if (!isSpoiled) {
+                    el("simCaption").innerHTML = "Live readings stay inside the green zone. Click <strong>Simulate Heat Spike</strong> to test the automatic lock.";
+                } else if (isHotNow) {
+                    el("simCaption").innerHTML = "Spike hit <strong>" + formatTemp(peakTemp) + "</strong>! The database instantly locked this batch. Now try <strong>Cool Down Again</strong>.";
+                } else {
+                    el("simCaption").innerHTML = "Temperature looks normal again (" + formatTemp(curr) + "), <strong>but the batch stays permanently LOCKED</strong> because it spiked to " + formatTemp(peakTemp) + ".";
+                }
+
+                // Keep nurse preview synced if currently showing this demo batch
+                if (el("demoBatchInput").value.trim().toUpperCase() === v.code) {
+                    runNursePreview(v.code);
+                }
+            }
+
+            function selectVaccine(key) {
+                activeKey = key;
+                isSpoiled = false;
+                isHotNow = false;
+                series = VACCINES[key].baseSeries.slice();
+                peakTemp = Math.max(...series);
+
+                document.querySelectorAll(".sim-tab").forEach((btn) => {
+                    const match = btn.dataset.vaccine === key;
+                    btn.classList.toggle("is-active", match);
+                    btn.setAttribute("aria-selected", match ? "true" : "false");
+                });
+                document.querySelectorAll(".window-chip").forEach((chip) => {
+                    chip.classList.toggle("is-active", chip.dataset.syncVac === key);
+                });
+
+                el("demoBatchInput").value = VACCINES[key].code;
+                renderSim();
+                runNursePreview(VACCINES[key].code);
+            }
+
+            document.querySelectorAll(".sim-tab").forEach((btn) => {
+                btn.addEventListener("click", () => selectVaccine(btn.dataset.vaccine));
+            });
+            document.querySelectorAll(".window-chip").forEach((chip) => {
+                chip.addEventListener("click", () => selectVaccine(chip.dataset.syncVac));
+            });
+
+            el("btnSimSpike").addEventListener("click", () => {
+                const v = VACCINES[activeKey];
+                const mid = (v.max + v.spike) / 2;
+                series = series.slice(2).concat([mid, v.spike]);
+                peakTemp = Math.max(peakTemp, v.spike);
+                isSpoiled = true;
+                isHotNow = true;
+                el("simStage").classList.remove("sim-shake");
+                void el("simStage").offsetWidth;
+                el("simStage").classList.add("sim-shake");
+                renderSim();
+            });
+
+            el("btnSimCool").addEventListener("click", () => {
+                const v = VACCINES[activeKey];
+                const safeReturn = Number(((v.min + v.max) / 2).toFixed(1));
+                const gentle = Number(((v.max + safeReturn) / 2).toFixed(1));
+                series = series.slice(2).concat([gentle, safeReturn]);
+                isHotNow = false;
+                // Intentionally stays spoiled = true!
+                renderSim();
+            });
+
+            el("btnSimReset").addEventListener("click", () => {
+                selectVaccine(activeKey);
+            });
+
+            // 3. Interactive 4-Step Auto-Cycle Flow
+            const FLOW_STEPS = [
+                {
+                    badge: "STEP 01 · EVERY 3 SECONDS",
+                    title: "Ten coolers report in a single fast update.",
+                    desc: "Simulated IoT sensors send fresh temperatures to the server automatically without refreshing the page.",
+                    pill: "📡 10 coolers synced · 3s cycle",
+                    tone: "fv-blue"
+                },
+                {
+                    badge: "STEP 02 · POSTGRESQL TRIGGER",
+                    title: "Bad batches lock permanently inside the database.",
+                    desc: "Even if the website closes or temperature drops back down, the database trigger keeps the batch marked SPOILED.",
+                    pill: "🔒 Trigger lock · Cannot be undone",
+                    tone: "fv-red"
+                },
+                {
+                    badge: "STEP 03 · STAFF DASHBOARD",
+                    title: "Clear danger alerts and instant PDF reports.",
+                    desc: "Logistics officers and WHO auditors see live charts, track breached coolers, and export clean safety summaries.",
+                    pill: "🚨 Visual alert · 1-click PDF report",
+                    tone: "fv-amber"
+                },
+                {
+                    badge: "STEP 04 · CLINIC HANDOFF",
+                    title: "Nurses verify safety in one second.",
+                    desc: "No confusing menus or graphs. Just enter the Batch Number to get a clear Safe or Do Not Use verdict.",
+                    pill: "✓ Clear SAFE / DO NOT USE stamp",
+                    tone: "fv-teal"
+                }
+            ];
+
+            let currentStep = 0;
+            let flowTimer = null;
+
+            function setFlowStep(idx, pauseAuto) {
+                currentStep = idx;
+                const s = FLOW_STEPS[idx];
+                document.querySelectorAll(".flow-step").forEach((b, i) => {
+                    b.classList.toggle("is-active", i === idx);
+                    b.setAttribute("aria-selected", i === idx ? "true" : "false");
+                });
+                el("flowBody").style.opacity = "0";
+                setTimeout(() => {
+                    el("flowBadge").textContent = s.badge;
+                    el("flowTitle").textContent = s.title;
+                    el("flowDesc").textContent = s.desc;
+                    const pill = el("fvPill");
+                    pill.textContent = s.pill;
+                    pill.className = "fv-pill " + s.tone;
+                    el("flowBody").style.opacity = "1";
+                }, 140);
+
+                el("flowProgressBar").style.width = ((idx + 1) * 25) + "%";
+                if (pauseAuto && flowTimer) {
+                    clearInterval(flowTimer);
+                    flowTimer = null;
+                }
+            }
+
+            document.querySelectorAll(".flow-step").forEach((btn) => {
+                btn.addEventListener("click", () => setFlowStep(Number(btn.dataset.step), true));
+            });
+
+            flowTimer = setInterval(() => {
+                setFlowStep((currentStep + 1) % FLOW_STEPS.length, false);
+            }, 4600);
+
+            // 4. Interactive Nurse Batch Check Preview (100% local sample data)
+            function runNursePreview(raw) {
+                const code = (raw || "").trim().toUpperCase();
+                const box = el("demoVerifyResult");
+                const icon = el("demoVerdictIcon");
+                const title = el("demoVerdictTitle");
+                const desc = el("demoVerdictDesc");
+                const v = VACCINES[activeKey];
+
+                box.classList.remove("np-pop");
+                void box.offsetWidth;
+                box.classList.add("np-pop");
+
+                if (code === "DEMO-SPIKE-09") {
+                    box.className = "np-result np-result-bad np-pop";
+                    icon.textContent = "✕";
+                    title.textContent = "DO NOT USE · SPOILED";
+                    desc.textContent = "DEMO-SPIKE-09 hit 12.5°C during transit and was permanently locked.";
+                    return;
+                }
+                if (code === "DEMO-SAFE-01") {
+                    box.className = "np-result np-result-safe np-pop";
+                    icon.textContent = "✓";
+                    title.textContent = "SAFE TO USE";
+                    desc.textContent = "DEMO-SAFE-01 stayed between 3.9°C and 5.1°C from depot to clinic.";
+                    return;
+                }
+                if (code === v.code) {
+                    if (isSpoiled) {
+                        box.className = "np-result np-result-bad np-pop";
+                        icon.textContent = "✕";
+                        title.textContent = "DO NOT USE · SPOILED";
+                        desc.textContent = v.code + " spiked to " + formatTemp(peakTemp) + " in the preview graph above and is locked.";
+                    } else {
+                        box.className = "np-result np-result-safe np-pop";
+                        icon.textContent = "✓";
+                        title.textContent = "SAFE TO USE";
+                        desc.textContent = v.code + " stayed within " + v.min + "°C to " + v.max + "°C for the entire trip.";
+                    }
+                    return;
+                }
+                box.className = "np-result np-result-neutral np-pop";
+                icon.textContent = "?";
+                title.textContent = "TRY A SAMPLE BATCH";
+                desc.textContent = "Use DEMO-SAFE-01, DEMO-SPIKE-09, or click 'Graph batch ↑' to test live.";
+            }
+
+            el("btnDemoVerify").addEventListener("click", () => runNursePreview(el("demoBatchInput").value));
+            el("demoBatchInput").addEventListener("keydown", (e) => {
+                if (e.key === "Enter") runNursePreview(el("demoBatchInput").value);
+            });
+            document.querySelectorAll(".np-sample-btn[data-sample]").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    el("demoBatchInput").value = btn.dataset.sample;
+                    runNursePreview(btn.dataset.sample);
+                });
+            });
+            el("btnUseSimBatch").addEventListener("click", () => {
+                const code = VACCINES[activeKey].code;
+                el("demoBatchInput").value = code;
+                runNursePreview(code);
+            });
+
+            // 5. Smooth scroll-reveal
+            const reveals = document.querySelectorAll(".ix-reveal");
+            if ("IntersectionObserver" in window) {
+                const io = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add("is-visible");
+                            io.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.14 });
+                reveals.forEach((r) => io.observe(r));
+            } else {
+                reveals.forEach((r) => r.classList.add("is-visible"));
+            }
+
+            renderSim();
+            setFlowStep(0, false);
+        })();
+    </script>
+</body>
+</html>
